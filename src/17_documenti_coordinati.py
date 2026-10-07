@@ -101,6 +101,17 @@ def pagine(pdf, norma_fissa, risolvi):
     return trovate, len(righe)
 
 
+# Il documento dell'atto intero, solo se l'atto non ne ha uno: il Codice di
+# Procedura Penale (L-0-1878) e' nel grafo soltanto come testo coordinato, e
+# senza questo la citazione dell'atto intero non apriva nulla. Il Codice Penale
+# ha gia' il suo, la legge di emanazione, e resta com'e'.
+Q_NORMA_DOCUMENTO = """
+MATCH (n:Norma {id: $norma}) WHERE n.urlDocumento IS NULL
+SET n.urlDocumento = $url
+RETURN n.id AS id
+"""
+
+
 def controlla(url):
     """Il tipo del documento sul portale. Uno ZIP va bene se contiene un PDF:
     il Codice Penale e l'Edilizia arrivano cosi', e il server estrae il PDF
@@ -140,9 +151,16 @@ def main():
         esempi = [x for x in lotto if x["pagina"]][:3] + [x for x in lotto if x["id"].endswith(("/art-150", "/art-81"))]
         for x in esempi[:5]:
             print(f"      {x['id']:<28} pagina {x['pagina']}")
+        senza_documento = d.get("norma") and g.query(
+            "MATCH (n:Norma {id: $n}) WHERE n.urlDocumento IS NULL RETURN n.id", {"n": d["norma"]})
+        if senza_documento:
+            print(f"    {d['norma']} non ha un documento proprio: riceve questo")
         if scrivi and tipo.startswith("application/pdf"):
             g.query(Q_SCRIVI, {"articoli": lotto})
             print(f"    scritti {len(lotto)} articoli")
+            if senza_documento:
+                g.query(Q_NORMA_DOCUMENTO, {"norma": d["norma"], "url": url})
+                print(f"    documento assegnato a {d['norma']}")
         elif scrivi:
             print("    NON scritto: il portale non restituisce un PDF per questo documento")
     if not scrivi:
