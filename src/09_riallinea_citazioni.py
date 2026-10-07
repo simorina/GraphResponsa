@@ -18,6 +18,13 @@ E' idempotente: usa MERGE, e rieseguirlo non duplica nulla. Non cancella archi
 esistenti - il riconoscimento e' stato allargato, non ristretto, quindi cio'
 che c'era resta valido.
 
+Con un'eccezione, dal 07/10: il suffisso. Il parser leggeva "articolo 13 bis
+del Decreto n.101/1999" come art. 13, e 245 archi andavano all'articolo
+sbagliato: sull'art. 13 l'agente vedeva come modifica una norma che riguarda
+il 13-bis. Ora il suffisso fa parte del numero. Un arco del parser (senza
+`origine`) verso l'art. N si toglie se, per lo stesso comma e lo stesso atto,
+il parser legge "N-bis" (o -ter...) e non legge N. Nessun altro arco si tocca.
+
     .venv/Scripts/python.exe src/09_riallinea_citazioni.py           # solo misura
     .venv/Scripts/python.exe src/09_riallinea_citazioni.py --scrivi  # applica
 """
@@ -73,6 +80,38 @@ def bersagli(testo, id_corrente, risolvi=None):
         if voce not in fuori:
             fuori.append(voce)
     return fuori
+
+
+SUFFISSI = ("bis", "ter", "quater", "quinquies", "sexies", "septies", "octies", "novies", "decies")
+
+
+def _chiave(numero):
+    """Il numero d'articolo senza spazi, trattini e maiuscole: "19 bis" = "19-bis"."""
+    return re.sub(r"[\s\-‐–]", "", (numero or "").lower())
+
+
+def archi_senza_suffisso(g, letti):
+    """Gli archi del parser verso l'art. N quando il comma, per quell'atto,
+    nomina "N-bis" (o -ter...) e non N: li aveva creati il parser di prima, che
+    il suffisso non lo leggeva (vedi l'intestazione)."""
+    sbagliati = []
+    commi = list(letti)
+    for i in range(0, len(commi), 5000):
+        for e in g.query("""
+            UNWIND $commi AS cid
+            MATCH (:Comma {id: cid})-[r:CITA_ARTICOLO]->(a:Articolo)<-[:HA_ARTICOLO]-(n:Norma)
+            WHERE r.origine IS NULL
+            RETURN cid AS comma, n.id AS atto, a.numero AS numero, elementId(r) AS arco
+        """, {"commi": commi[i:i + 5000]}):
+            chiave = _chiave(e["numero"])
+            presi = letti[e["comma"]]
+            if (e["atto"], chiave) in presi:
+                continue
+            col_suffisso = [k for a, k in presi if a == e["atto"]
+                            and any(k == chiave + s for s in SUFFISSI)]
+            if col_suffisso:
+                sbagliati.append({**e, "letto": col_suffisso[0]})
+    return sbagliati
 
 
 def _finestra(testo, bersaglio, numero):
@@ -220,9 +259,12 @@ def main():
                          "arco gia' presente": 0}
     cache_norma, cache_art = {}, {}
     risolvi = risolutore(g)
+    letti = {}      # comma -> {(atto, numero normalizzato)}: cio' che il parser legge oggi
     for r in righe:
         testo = " ".join((r["testo"] or "").split())
-        for bersaglio, numero in bersagli(testo, r["fonte"], risolvi):
+        coppie = bersagli(testo, r["fonte"], risolvi)
+        letti[r["comma"]] = {(b, _chiave(n)) for b, n in coppie}
+        for bersaglio, numero in coppie:
             chiave = (bersaglio, numero)
             if chiave not in cache_art:
                 if bersaglio not in cache_norma:
@@ -231,9 +273,12 @@ def main():
                 if not cache_norma[bersaglio]:
                     cache_art[chiave] = None
                 else:
+                    # Normalizzati: nel grafo convivono "19-bis" e "19 bis",
+                    # e il parser scrive sempre "19-bis" (vedi articolo_citato).
                     trovato = g.query("""
                         MATCH (n:Norma {id: $i})-[:HA_ARTICOLO]->(a:Articolo)
-                        WHERE trim(coalesce(a.numero, '')) = $num
+                        WHERE replace(replace(toLower(trim(coalesce(a.numero, ''))), ' ', ''), '-', '')
+                              = replace(replace(toLower(trim($num)), ' ', ''), '-', '')
                         RETURN a.id AS id
                     """, {"i": bersaglio, "num": numero})
                     cache_art[chiave] = trovato[0]["id"] if len(trovato) == 1 else None
@@ -261,6 +306,8 @@ def main():
     for k, v in scarti.items():
         print(f"  scartati, {k:<28} {v:>7,}")
     print(f"\n  archi CITA_ARTICOLO da creare: {len(da_creare):,}")
+    sbagliati = archi_senza_suffisso(g, letti)
+    print(f"  archi verso l'articolo senza suffisso, da togliere: {len(sbagliati):,}")
 
     prima = g.query("MATCH ()-[r:CITA_ARTICOLO]->() RETURN count(r) AS n")[0]["n"]
     print(f"  archi attuali nel grafo:       {prima:,}")
@@ -270,8 +317,17 @@ def main():
         for n in da_creare[:12]:
             print(f"    {n['comma']:<34} -> {n['bersaglio']} art.{n['numero']}")
             print(f"       {n['testo'][:104]}")
+        print("\n  campione degli archi da togliere (il parser legge l'articolo col suffisso):")
+        for s in sbagliati[:8]:
+            print(f"    {s['comma']:<34} -x-> {s['atto']} art.{s['numero']}  (legge {s['letto']})")
         print("\n  Nulla scritto. Aggiungi --scrivi per applicare al grafo.")
         return
+
+    for i in range(0, len(sbagliati), 2000):
+        g.query("UNWIND $archi AS e MATCH ()-[r:CITA_ARTICOLO]->() WHERE elementId(r) = e DELETE r",
+                {"archi": [s["arco"] for s in sbagliati[i:i + 2000]]})
+    if sbagliati:
+        print(f"    tolti {len(sbagliati):,} archi verso l'articolo senza suffisso")
 
     for i in range(0, len(da_creare), 2000):
         g.query("""

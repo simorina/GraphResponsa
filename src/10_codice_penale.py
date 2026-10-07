@@ -73,13 +73,17 @@ X_RIENTRO = 75
 X_CENTRATO = 130
 
 
-def righe_pdf(pdf):
+def righe_pdf(pdf, soglia=10):
     """Corpo e note, separati per corpo del carattere.
 
     Le note stanno a 8pt, il testo a 11-12pt: la separazione e' netta e non
     richiede di indovinare dove finisce la pagina. Il richiamo di nota e' uno
     span di sole cifre piu' piccolo sulla stessa riga, e va staccato: senza
     questo "Art. 153" con la nota 43 diventa "Art. 15343".
+
+    `soglia` e' il corpo sotto cui una riga e' nota. Il Codice di Procedura
+    Penale e' composto a 9,96pt, appena sotto il 10 del Codice Penale: con la
+    soglia fissa tutto il suo testo finiva fra le note (23_codice_procedura_penale).
     """
     corpo, note = [], []
     for pagina in fitz.open(pdf):
@@ -88,7 +92,7 @@ def righe_pdf(pdf):
             for riga in blocco.get("lines", []):
                 span = riga["spans"]
                 dim = max((s["size"] for s in span), default=0)
-                if dim < 10:
+                if dim < soglia:
                     note.append("".join(s["text"] for s in span).rstrip())
                     continue
                 # Le intestazioni centrate hanno le parole molto distanziate e

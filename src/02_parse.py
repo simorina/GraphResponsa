@@ -240,18 +240,47 @@ def citazione_leggibile(m):
 # Tre errori, nel riscriverla: `articoli?` non aggancia "articolo" (serve
 # `articol[oi]`), `commi?` non aggancia "comma", e senza "del" nella lista
 # bianca "del Cap. V della" restava fuori.
-_TOKEN = (r"(?:e|ed|primo|second[oa]|terz[oa]|quart[oa]|quint[oa]|sest[oa]|ultim[oa]"
-          r"|penultim[oa]|comm[ai]|capo|cap|titolo|sezione|letter[ae]|lett|punt[oi]"
-          r"|numero|n|bis|ter|quater|del|dello|della|dei|degli|delle|dal|dalla"
-          r"|dell|allegato|[IVXLC]+|\d+|[a-z]\)|[a-z](?![a-z]))")
+#
+# Le leggi di bilancio, che modificano decine di atti in un colpo, usano forme
+# che la lista non conosceva, e il 07/10 su 760 commi di modifica 13 nominavano
+# un articolo esistente senza che venisse letto: "L'articolo 11, undicesimo
+# comma della Legge", "All'articolo 6, dopo il comma 3, della Legge",
+# "dell'articolo 17 (Contenuto della sorveglianza sanitaria) della Legge", e
+# gli articoli col suffisso. Si aggiungono gli ordinali in -esimo, "dopo il",
+# la rubrica fra parentesi (chiusa: una parentesi aperta e' una frase).
+#
+# Il suffisso fa parte del NUMERO: "articolo 19-bis" leggeva 19, il trattino
+# fermava l'espressione, e "art. 4 bis" agganciava l'art. 4 - un altro
+# articolo. articolo_citato() lo scrive sempre "19-bis"; nel grafo convivono
+# "19-bis" e "19 bis", e chi aggancia confronta i numeri normalizzati.
+_SUFFISSO = r"(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)"
+_TOKEN = (r"(?:e|ed|primo|second[oa]|terz[oa]|quart[oa]|quint[oa]|sest[oa]|settim[oa]"
+          r"|ottav[oa]|non[oa]|decim[oa]|[a-z]+esim[oa]|ultim[oa]|penultim[oa]"
+          r"|comm[ai]|capo|cap|titolo|sezione|letter[ae]|lett|punt[oi]|numero|n|dopo|il"
+          r"|" + _SUFFISSO + r"|del|dello|della|dei|degli|delle|dal|dalla"
+          r"|dell|allegato|\([^()]{1,100}\)|[IVXLC]+|\d+|[a-z]\)|[a-z](?![a-z]))")
 _FILLER = r"(?:[\s,;.')]*" + _TOKEN + r"){0,8}[\s,;.')]*"
 RE_BERSAGLIO = re.compile(
-    r"(?:artt?\.?|articol[oi])\s*(\d+)"
+    r"(?:artt?\.?|articol[oi])\s*(\d+(?:\s*[-‐–]?\s*" + _SUFFISSO + r"\b)?)"
     r"(?:\s*,?\s*comm[ai]\s*(\d+))?"
     + _FILLER +
     r"(?:dell[ao]|dell'|del|della|dei|degli|di|al|alla|allo|ai|agli)\s*$",
     re.I,
 )
+
+# "l'articolo 14 dell'Allegato A alla Legge n.188/2011": l'articolo e' quello
+# dell'allegato, che articoli.py numera "all-14". Agganciarlo all'art. 14 della
+# legge sarebbe sbagliato; prima della separazione degli articoli fusi era
+# ambiguo, perche' i due stavano nello stesso nodo.
+RE_IN_ALLEGATO = re.compile(r"\bdell['’]\s*allegat", re.I)
+
+
+def articolo_citato(bersaglio):
+    """Il numero d'articolo agganciato da RE_BERSAGLIO, con l'allegato se c'e'.
+    Il suffisso si scrive col trattino: "4 bis" e "4-BIS" diventano "4-bis"."""
+    numero = re.sub(r"\s*[-‐–]?\s*(" + _SUFFISSO + r")$", r"-\1", bersaglio.group(1).strip(), flags=re.I).lower()
+    return f"all-{numero}" if RE_IN_ALLEGATO.search(bersaglio.group(0)) else numero
+
 
 # Le prove girano all'import: un'espressione che sbaglia qui produce archi
 # CITA_ARTICOLO verso l'articolo sbagliato, e nessuno se ne accorgerebbe.
@@ -268,24 +297,23 @@ _PROVE_BERSAGLIO = [
     ("l'articolo 7 stabilisce i criteri applicabili alla ", None),
     ("secondo quanto disposto nella ", None),
     ("l'articolo 3 e' abrogato. Si applica la ", None),
-    ("all'articolo 14 dell'Allegato A della ", "14"),
-    ("l'articolo 58, comma 3, dell'Allegato A alla ", "58"),
+    ("all'articolo 14 dell'Allegato A della ", "all-14"),
+    ("l'articolo 58, comma 3, dell'Allegato A alla ", "all-58"),
+    # le forme delle leggi di bilancio (07/10)
+    ("L'articolo 11, undicesimo comma della ", "11"),
+    ("All'articolo 6, dopo il comma 3, della ", "6"),
+    ("La lettera b) del comma 3 dell'articolo 17 (Contenuto della sorveglianza sanitaria e medica) della ", "17"),
+    ("Il comma 4 dell'articolo 19-bis del ", "19-bis"),
+    ("L'articolo 5 e l'articolo 5-bis del ", "5-bis"),
+    ("di cui all'art. 4 bis della ", "4-bis"),
+    ("il comma 2 dell'articolo 20 BIS del ", "20-bis"),
+    # una parentesi aperta, o una parola fuori lista, resta una frase
+    ("dell'articolo 61 (Modifica alla ", None),
+    ("dell'articolo 5 e il Regolamento della ", None),
 ]
 for _testo, _atteso in _PROVE_BERSAGLIO:
     _m = RE_BERSAGLIO.search(_testo)
-    assert (_m.group(1) if _m else None) == _atteso, f"RE_BERSAGLIO: {_testo!r}"
-
-# "l'articolo 14 dell'Allegato A alla Legge n.188/2011": l'articolo e' quello
-# dell'allegato, che articoli.py numera "all-14". Agganciarlo all'art. 14 della
-# legge sarebbe sbagliato; prima della separazione degli articoli fusi era
-# ambiguo, perche' i due stavano nello stesso nodo.
-RE_IN_ALLEGATO = re.compile(r"\bdell['’]\s*allegat", re.I)
-
-
-def articolo_citato(bersaglio):
-    """Il numero d'articolo agganciato da RE_BERSAGLIO, con l'allegato se c'e'."""
-    numero = bersaglio.group(1)
-    return f"all-{numero}" if RE_IN_ALLEGATO.search(bersaglio.group(0)) else numero
+    assert (articolo_citato(_m) if _m else None) == _atteso, f"RE_BERSAGLIO: {_testo!r}"
 
 
 

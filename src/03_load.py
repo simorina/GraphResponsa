@@ -119,11 +119,19 @@ SET r.testoCitazione = c.testo,
     r.origine = 'preambolo'
 """
 
-# Collegamento puntuale, solo se l'articolo bersaglio esiste davvero nel grafo.
+# Collegamento puntuale, solo se l'articolo bersaglio esiste davvero nel grafo,
+# ed e' uno solo. Il numero si confronta normalizzato: nel grafo convivono
+# "19-bis" e "19 bis", e il parser scrive sempre "19-bis" (articolo_citato).
+# Cercarlo per id ("X/art-19-bis") perdeva gli articoli scritti con lo spazio.
 Q_CITA_ARTICOLO = """
 UNWIND $citazioni AS c
 MATCH (cm:Comma {id: c.commaId})
-MATCH (a:Articolo {id: c.targetId + '/art-' + c.articoloCitato})
+MATCH (:Norma {id: c.targetId})-[:HA_ARTICOLO]->(a:Articolo)
+WHERE replace(replace(toLower(trim(coalesce(a.numero, ''))), ' ', ''), '-', '')
+      = replace(replace(toLower(trim(c.articoloCitato)), ' ', ''), '-', '')
+WITH c, cm, collect(a) AS trovati
+WHERE size(trovati) = 1
+UNWIND trovati AS a
 MERGE (cm)-[:CITA_ARTICOLO]->(a)
 """
 

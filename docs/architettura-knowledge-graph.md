@@ -604,6 +604,24 @@ e completo. Per un articolo il server estrae il più grande, su cui sono contate
 le pagine, e lo apre nel visualizzatore. Lo ZIP di una norma resta un
 download. `17` va rieseguito dopo `10` e `12`.
 
+### Il Codice di Procedura Penale
+
+Il Codice di Procedura Penale (2 gennaio 1878) non era nell'archivio: è
+anteriore al portale. Lo nominavano 61 atti in 111 commi, 55 dei quali lo
+modificano, ma non c'era nulla a cui agganciarli. L'agente ricostruiva un
+articolo dalla legge che l'aveva riscritto, quando la ricerca la trovava; un
+articolo mai modificato non poteva leggerlo.
+
+`src/23_codice_procedura_penale.py` integra il testo coordinato del Consiglio
+(`data/coordinati/codice procedura penale.pdf`, aggiornato al 28 gennaio
+2026) con le funzioni di `10`: crea il nodo `L-0-1878` (come `L-0-1865`, il
+Codice Penale del 1865), 262 articoli e 473 commi, aggancia 107 novelle dalle
+note e deposita le 5 abrogazioni per `08`. Due differenze dal Codice Penale: il
+corpo è composto a 9,96pt (la soglia fra testo e note di `righe_pdf` è ora un
+parametro) e i capoversi non rientrano, quindi il comma si chiude dove la riga,
+finita con un punto, si ferma prima del margine destro, o si apre dove il testo
+numera i commi. Va seguito da `09`, `08`, `22` e `07`.
+
 ### Atti gemelli: il testo coordinato e la ratifica
 
 La stessa disciplina sta in due nodi in due casi. Il Codice, l'Edilizia e il
