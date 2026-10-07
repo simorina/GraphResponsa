@@ -224,9 +224,14 @@ MATCH (:Norma {id: nid})-[:HA_ARTICOLO]->(a:Articolo)
 RETURN nid AS norma, a.id AS id, a.numero AS numero, a.rubrica AS rubrica, a.testo AS testo
 """
 
+# Gia' presente vuol dire scritto da qualcun altro (il parser, 10, 12). Le copie
+# fatte da qui al giro prima non contano: la scrittura le cancella tutte e le
+# rifa'. Contandole, il 07/10 il secondo giro ne ha riscritte 17 su 3.694 - solo
+# quelle nate dai rinvii nuovi - e le altre sono sparite.
 Q_GIA = """
 UNWIND $archi AS x
-MATCH (:Comma {id: x.comma})-[:CITA_ARTICOLO]->(:Articolo {id: x.articolo})
+MATCH (:Comma {id: x.comma})-[r:CITA_ARTICOLO]->(:Articolo {id: x.articolo})
+WHERE NOT coalesce(r.origine, '') IN $nostre
 RETURN x.comma AS comma, x.articolo AS articolo
 """
 
@@ -391,7 +396,8 @@ def main():
     gia = set()
     lista = list(archi.values())
     for i in range(0, len(lista), 2000):
-        gia |= {(r["comma"], r["articolo"]) for r in g.query(Q_GIA, {"archi": lista[i:i + 2000]})}
+        gia |= {(r["comma"], r["articolo"]) for r in g.query(
+            Q_GIA, {"archi": lista[i:i + 2000], "nostre": list(TIPI)})}
     nuovi = [a for k, a in archi.items() if k not in gia]
 
     print(f"\n  citazioni posteriori a entrambi i gemelli: {len(citazioni)}")
