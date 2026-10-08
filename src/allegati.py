@@ -155,7 +155,9 @@ def _in_coda(destinazione, rimandi):
         commi = a.get("commi") or [{"testo": ""}]
         for k, c in enumerate(commi):
             testo = f"{testa} {c['testo']}".strip() if k == 0 else c["testo"]
-            destinazione["commi"].append({**c, "testo": testo, "numero": "", "commaImplicito": True,
+            # Il numero resta quello letto: commi.ristruttura lo rinumera, e
+            # riapplicata (14_rinumera_commi.py) deve dare lo stesso risultato.
+            destinazione["commi"].append({**c, "testo": testo, "commaImplicito": True,
                                           "numerazioneAnomala": False})
 
 

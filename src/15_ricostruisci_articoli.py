@@ -176,6 +176,44 @@ def rinvii_impropri(norma, backup, nuovo):
     return archi
 
 
+# Le novelle che PARTONO dai commi dell'atto ricaricato: la L-24-2022 riscrive
+# il Codice di Procedura Penale, e 23 lega i suoi commi agli articoli del
+# Codice (origine: il testo coordinato). Cancellati i commi, quegli archi
+# sparivano con loro e nessuno li riscriveva: l'08/10 la ricarica di 201 atti
+# ne ha persi 291, 237 della sola L-24-2022. Si tornano a legare al comma
+# nuovo con lo stesso testo, o in mancanza con lo stesso id. Quelli dei
+# gemelli (22) si riscrivono da soli.
+Q_NOVELLE_USCENTI = """
+UNWIND $archi AS x
+MATCH (c:Comma {id: x.da})
+MATCH (a:Articolo {id: x.verso})
+MERGE (c)-[r:CITA_ARTICOLO]->(a)
+SET r += x.proprieta
+"""
+
+
+def novelle_uscenti(backup, nuovo, gemelli=("coordinato", "ratifica")):
+    """Gli archi con un'origine in partenza dai commi di prima, sui commi nuovi."""
+    per_testo, per_id = {}, set()
+    for a in nuovo["articoli"]:
+        for c in a["commi"]:
+            per_testo.setdefault(c["testo"], c["id"])
+            per_id.add(c["id"])
+    archi, persi = [], 0
+    for r in backup:
+        for c in r["commi"]:
+            for e in c.get("uscenti") or []:
+                origine = e["proprieta"].get("origine")
+                if e["tipo"] != "CITA_ARTICOLO" or not origine or origine in gemelli:
+                    continue
+                da = per_testo.get(c["testo"]) or (c["id"] if c["id"] in per_id else None)
+                if da is None:
+                    persi += 1
+                    continue
+                archi.append({"da": da, "verso": e["verso"], "proprieta": e["proprieta"]})
+    return archi, persi
+
+
 Q_TITOLI = """
 UNWIND $articoli AS x
 MATCH (a:Articolo {id: x.id})
@@ -380,6 +418,7 @@ def main():
                    for r in b["articoli"] for e in r["entranti"]
                    if e["tipo"] == "CITA_ARTICOLO" and e["proprieta"].get("origine")]
         impropri = rinvii_impropri(norma, b["articoli"], nuovo)
+        uscenti, uscenti_persi = novelle_uscenti(b["articoli"], nuovo)
 
         g.query(Q_CANCELLA, {"norma": norma})
         articoli, citazioni, cit_preambolo = carica.prepara(nuovo)
@@ -416,6 +455,10 @@ def main():
         if impropri:
             g.query(Q_RINVII_IMPROPRI, {"archi": impropri})
             conta["rinvii impropri girati"] += len(impropri)
+        if uscenti:
+            g.query(Q_NOVELLE_USCENTI, {"archi": uscenti})
+            conta["novelle in partenza riagganciate"] += len(uscenti)
+        conta["novelle in partenza senza comma nuovo"] += uscenti_persi
 
         p["file"].write_text(json.dumps(nuovo, ensure_ascii=False, indent=2), encoding="utf-8")
         if n % 25 == 0 or n == len(piani):
@@ -423,6 +466,8 @@ def main():
     allinea_allegati(g, caricate, True)
     if conta["rinvii impropri girati"]:
         print(f"    rinvii impropri girati sull'articolo che ne contiene il testo: {conta['rinvii impropri girati']}")
+    print(f"    novelle in partenza riagganciate: {conta['novelle in partenza riagganciate']}"
+          f" (senza un comma nuovo: {conta['novelle in partenza senza comma nuovo']})")
     print("\n  Ora: 14_rinumera_commi.py (zero), 09 --scrivi, 08 --scrivi, 07, 07b.")
 
 
