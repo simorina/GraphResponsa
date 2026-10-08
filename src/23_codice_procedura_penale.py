@@ -167,6 +167,102 @@ def estrai_articoli(corpo, destra):
     return articoli
 
 
+# Le note del Codice di Procedura Penale non elencano sempre le modifiche sotto
+# "Modifiche legislative", come quelle del Codice Penale. Le forme in piu':
+#   - l'intestazione dell'atto anche fuori da quell'elenco, e anche non per
+#     prima: "Legge 2 marzo 2022 n.24, Articolo 1: 1. Gli articoli da 53 a 58
+#     ... sono sostituiti" apre la nota dei 53-bis ... 58-terdecies, e in quella
+#     del 58-quater segue "Legge 23 dicembre 2022 n.171, articolo 25:";
+#   - l'atto senza numero, come le leggi del 1913: "Legge 24 maggio 1913,
+#     Articolo 1:" (artt. 174 e 183). E' la L-0-1913;
+#   - il testo originario con l'atto per esteso: "Testo originario (Legge 2
+#     marzo 2022 n.24, Articolo 23)" (97-bis, 98-bis, 136-bis, 196-bis...) o
+#     abbreviato con l'articolo fuori: "(Legge n.100/2013) Art. 13";
+#   - "Articolo cosi' introdotto dalla Legge 29 luglio 2013 n.100, Articolo 13";
+#   - l'"Articolo Unico" del Decreto Delegato n.12/2026, e l'intestazione senza
+#     i due punti ("Legge 24 febbraio 2000 n.20, Articolo 4 Gli articoli 200 e
+#     201..."), dove l'espressione di 10 trova l'atto ma non l'articolo.
+# Con la sola forma di 10 nove delle diciannove leggi che il frontespizio
+# dichiara modificanti non erano legate al Codice. Resta fuori la L-83-1992, e
+# di proposito: il PDF la nomina solo nelle note che INTERPRETANO ("la
+# disposizione deve considerarsi abrogata ai sensi della Legge 28 ottobre 1992
+# n.83"), commenti del curatore su una legge che l'articolo non lo nomina.
+_ESTREMI = (r"(?:\s+\d{1,2}\s+(?:" + cp.MESI + r")\s+(?P<anno>\d{4})\s*,?\s*n\.?\s*(?P<numero>\d+)"
+            r"|\s*n\.?\s*(?P<numero2>\d+)\s*/\s*(?P<anno2>\d{4})"
+            r"|\s+\d{1,2}\s+(?:" + cp.MESI + r")\s+(?P<anno3>\d{4})(?!\s*,?\s*n\.?\s*\d))")
+_ATTO = r"(?P<tipo>" + cp.TIPO + r")" + _ESTREMI
+_ARTICOLO = r"\s*,?\s*(?:Articolo|Art\.?)\s*(?P<articolo>Unico|\d+(?:[\s-](?:" + cp.ORDINALI + r"))?)\b"
+RE_INTESTAZIONE = re.compile(_ATTO + _ARTICOLO + r"(?:\s*,\s*(?:ultimo\s+)?comma\s+[^:“\"]{1,15}?)?\s*:", re.I)
+RE_INTRODOTTO = re.compile(
+    r"(?:cos[iì]['’]?)\s+(?:introdott|aggiunt|inserit|sostituit)\w*\s+dal(?:la|lo|l['’])?\s*"
+    + _ATTO + _ARTICOLO, re.I)
+RE_ORIGINE_ESTESA = re.compile(r"Testo originario\s*\(\s*" + _ATTO + _ARTICOLO, re.I)
+RE_ORIGINE_BREVE = re.compile(
+    r"Testo originario\s*\(\s*(?P<tipo>" + cp.TIPO + r")\s*n\.?\s*(?P<numero2>\d+)\s*/\s*(?P<anno2>\d{4})\s*\)"
+    + _ARTICOLO, re.I)
+RE_ATTO_ARTICOLO = re.compile(_ATTO + _ARTICOLO, re.I)
+
+
+def _estremi(m):
+    """(numero, anno) dell'atto; 0 per gli atti senza numero."""
+    g = m.groupdict()
+    if g.get("anno3"):
+        return 0, int(g["anno3"])
+    return int(g.get("numero") or g["numero2"]), int(g.get("anno") or g["anno2"])
+
+
+def _modifica(m, testo=""):
+    articolo = m.group("articolo")
+    numero, anno = _estremi(m)
+    return {"tipo": re.sub(r"\s+", " ", m.group("tipo")).strip(),
+            "anno": anno, "numero": numero,
+            "articolo": "Unico" if articolo.lower() == "unico" else re.sub(r"\s+", "-", articolo.lower()),
+            "comma": None, "testo": testo}
+
+
+def nomina(nota, numero):
+    """La nota nomina l'articolo: "97-bis", "97 bis", "58- decies"."""
+    base, _, suffisso = numero.partition("-")
+    coda = r"\s*-?\s*" + suffisso if suffisso else r"(?!\s*-?\s*(?:" + cp.ORDINALI + r")\b)"
+    return re.search(r"(?<![\d.,])" + base + coda + r"(?![\d])", nota, re.I) is not None
+
+
+def modifiche(nota, numero):
+    """Le modifiche della nota: quelle che legge 10 e le forme del Codice di
+    Procedura Penale. Le forme nuove valgono solo se la nota nomina l'articolo
+    a cui e' attaccata: i vecchi artt. 58-bis e 58-ter, introdotti dalla
+    L-100-2013 e poi sostituiti dalla L-24-2022, restano fra quadre dentro
+    l'art. 58-nonies con le loro note, e la L-100-2013 finiva sul 58-nonies."""
+    fuori = cp.modifiche(nota)
+    for x in fuori:
+        if not x["articolo"]:
+            m = next((m for m in RE_ATTO_ARTICOLO.finditer(nota)
+                      if _estremi(m) == (x["numero"], x["anno"])), None)
+            if m:
+                x["articolo"] = _modifica(m)["articolo"]
+    if not nomina(nota, numero):
+        return fuori
+
+    def nuova(x):
+        return not any((y["numero"], y["anno"], y["articolo"]) == (x["numero"], x["anno"], x["articolo"])
+                       for y in fuori)
+
+    # Il testo di un'intestazione arriva fino alla successiva, come in 10: e'
+    # li' che abroganti() cerca la formula d'abrogazione.
+    intestazioni = list(RE_INTESTAZIONE.finditer(nota))
+    for i, m in enumerate(intestazioni):
+        fine = intestazioni[i + 1].start() if i + 1 < len(intestazioni) else len(nota)
+        x = _modifica(m, nota[m.end():fine].strip())
+        if nuova(x):
+            fuori.append(x)
+    for espressione in (RE_INTRODOTTO, RE_ORIGINE_ESTESA, RE_ORIGINE_BREVE):
+        for m in espressione.finditer(nota):
+            x = _modifica(m)
+            if nuova(x):
+                fuori.append(x)
+    return fuori
+
+
 def leggi(pdf):
     corpo, righe_note = righe(pdf)
     codice = solo_codice(corpo)
@@ -177,7 +273,7 @@ def leggi(pdf):
         a["modifiche"], a["origine"] = [], None
         for n in a["note"]:
             testo = note.get(n, "")
-            a["modifiche"] += cp.modifiche(testo)
+            a["modifiche"] += modifiche(testo, a["numero"])
             a["origine"] = a["origine"] or cp.origine(testo)
     aggiornato = next((m.group(1).strip().lower() for t, _, _, _ in corpo[:400]
                        for m in [cp.RE_AGGIORNATO.search(t)] if m), None)
