@@ -30,7 +30,7 @@ import fitz
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from comune import PREFISSI, norma_id  # noqa: E402
-from allegati import allegati_tabellari  # noqa: E402
+from allegati import allegati_tabellari, rimandi_come_testo  # noqa: E402
 from articoli import ristruttura_articoli  # noqa: E402
 from commi import RE_PROMULGAZIONE, ristruttura  # noqa: E402
 
@@ -1403,6 +1403,9 @@ def parse(id_norma, meta, righe=None):
     # Le tabelle dopo la firma lette come articoli ("art. 166 / sanzione da
     # ...") tornano tabelle: un articolo per allegato, un comma per voce.
     articoli = allegati_tabellari(id_norma, righe, articoli)
+    # Le righe di una tabella in coda al corpo e i moduli d'allegato che
+    # cominciano con "Art. 4" sono rimandi: tornano testo dell'articolo prima.
+    articoli = rimandi_come_testo(articoli)
     for art in articoli:
         art.pop("origine", None)
     for art in articoli:

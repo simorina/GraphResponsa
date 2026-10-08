@@ -135,6 +135,47 @@ SET r += x.proprieta
 """
 
 
+# Il rinvio improprio: "l'articolo 8 del Decreto Delegato n.204/2020" (DD-22-2023)
+# nomina un articolo che il DD-204-2020 non ha. E' l'art. 8 del DD-146-2018
+# come riscritto dall'art. 3 del 204, e il vecchio parser l'aveva fatto
+# articolo del 204. Ricaricato l'atto, quell'articolo non c'e' piu' e il suo
+# testo sta dentro l'art. 3: il rinvio va li', e l'arco tiene il numero
+# nominato. Lo stesso per "l'articolo 29 della Legge n.168/2005" (L-168-2009).
+Q_RINVII_IMPROPRI = """
+UNWIND $archi AS x
+MATCH (c:Comma {id: x.da})
+MATCH (a:Articolo {id: x.verso})
+MERGE (c)-[r:CITA_ARTICOLO]->(a)
+SET r += x.proprieta, r.articoloNominato = x.nominato
+"""
+
+
+def _piano(testo):
+    return re.sub(r"[^a-z0-9]", "", (testo or "").lower())
+
+
+def rinvii_impropri(norma, backup, nuovo):
+    """Gli archi dagli altri atti verso articoli che la lettura nuova non ha,
+    girati verso l'articolo nuovo che ne contiene il testo."""
+    nuovi = {a["id"] for a in nuovo["articoli"]}
+    testi = [(a["id"], _piano(" ".join(c["testo"] for c in a["commi"]))) for a in nuovo["articoli"]]
+    archi = []
+    for r in backup:
+        if r["id"] in nuovi:
+            continue
+        entranti = [e for e in r["entranti"] if e["tipo"] == "CITA_ARTICOLO"
+                    and not e["proprieta"].get("origine") and not e["da"].startswith(norma + "/")]
+        pezzi = [p for p in (_piano(c["testo"])[:200] for c in r["commi"]) if len(p) >= 40]
+        if not entranti or not pezzi:
+            continue
+        dentro = [aid for aid, t in testi if all(p in t for p in pezzi)]
+        if len(dentro) != 1:
+            continue
+        archi += [{"da": e["da"], "verso": dentro[0], "proprieta": e["proprieta"],
+                   "nominato": r["proprieta"].get("numero")} for e in entranti]
+    return archi
+
+
 Q_TITOLI = """
 UNWIND $articoli AS x
 MATCH (a:Articolo {id: x.id})
@@ -338,6 +379,7 @@ def main():
         novelle = [{"da": e["da"], "verso": r["id"], "proprieta": e["proprieta"]}
                    for r in b["articoli"] for e in r["entranti"]
                    if e["tipo"] == "CITA_ARTICOLO" and e["proprieta"].get("origine")]
+        impropri = rinvii_impropri(norma, b["articoli"], nuovo)
 
         g.query(Q_CANCELLA, {"norma": norma})
         articoli, citazioni, cit_preambolo = carica.prepara(nuovo)
@@ -371,11 +413,16 @@ def main():
             for a in nuovo["articoli"] if a.get("rubrica") in vettori_rubriche]})
         if novelle:
             g.query(Q_NOVELLE, {"archi": novelle})
+        if impropri:
+            g.query(Q_RINVII_IMPROPRI, {"archi": impropri})
+            conta["rinvii impropri girati"] += len(impropri)
 
         p["file"].write_text(json.dumps(nuovo, ensure_ascii=False, indent=2), encoding="utf-8")
         if n % 25 == 0 or n == len(piani):
             print(f"    {n}/{len(piani)} atti")
     allinea_allegati(g, caricate, True)
+    if conta["rinvii impropri girati"]:
+        print(f"    rinvii impropri girati sull'articolo che ne contiene il testo: {conta['rinvii impropri girati']}")
     print("\n  Ora: 14_rinumera_commi.py (zero), 09 --scrivi, 08 --scrivi, 07, 07b.")
 
 

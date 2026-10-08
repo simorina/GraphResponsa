@@ -210,6 +210,28 @@ def _qualifica(norma, articoli):
     return articoli
 
 
+# "Art.1 / CAPITOLO PRIMO / - GENERALITA' - / Art. 1 / FINALITÀ" (D-57-2000):
+# l'impaginazione ripete l'intestazione prima del titolo del capitolo. Il primo
+# "Art. 1" non ha altro testo che il capitolo, e le citazioni dell'art. 1
+# finivano su di lui invece che sull'articolo vero.
+RE_PARTIZIONE = re.compile(r"^\s*(?:CAPITOLO|CAPO|TITOLO|SEZIONE|PARTE)\b[^.;:]{0,100}$", re.I)
+
+
+def _intestazioni_vuote(articoli):
+    """Toglie l'articolo che contiene solo il titolo di una partizione ed e'
+    seguito da un articolo con lo stesso numero."""
+    fuori = []
+    for k, a in enumerate(articoli):
+        dopo = articoli[k + 1] if k + 1 < len(articoli) else None
+        testo = " ".join(c["testo"] for c in a.get("commi") or []).strip()
+        if (dopo is not None and chiave(dopo["numero"]) == chiave(a["numero"])
+                and not (a.get("rubrica") or "").strip()
+                and (not testo or RE_PARTIZIONE.match(testo))):
+            continue
+        fuori.append(a)
+    return fuori
+
+
 def ristruttura_articoli(norma, articoli):
     """Riordina gli articoli dell'atto. Restituisce la lista nuova.
 
@@ -223,7 +245,7 @@ def ristruttura_articoli(norma, articoli):
     for a in lavoro:
         if a.get("numeroOriginale"):
             a["numero"] = a.pop("numeroOriginale")
-    divisi = _dividi(norma, lavoro)
+    divisi = _dividi(norma, _intestazioni_vuote(lavoro))
     for a in divisi:
         a.setdefault("origine", None)
     qualificati = _qualifica(norma, divisi)

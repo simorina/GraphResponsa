@@ -106,6 +106,19 @@ def _tabella_di_rimandi(articoli):
     return totale >= 3 and disordini > SOGLIA_DISORDINE * totale
 
 
+def _sezioni_da_uno(numeri):
+    """I numeri sono capitoli che ripartono ognuno da 1 e salgono di uno.
+
+    R-0-1883, il regolamento delle strade consolari, ha sette capitoli e ogni
+    capitolo ha il suo "Art. 1": 1...15, 1 2 3, 1 2, 1 2, 1 2 3 4, 1...6.
+    "Unico" in testa vale da capitolo a se'.
+    """
+    interi = [_intero(n) for n in numeri if str(n).lower() != "unico"]
+    if not interi or None in interi or interi[0] != 1:
+        return False
+    return sum(q == 1 for q in interi) >= 2 and all(q in (1, p + 1) for p, q in zip(interi, interi[1:]))
+
+
 def numerazione_patologica(articoli):
     """Perche' la numerazione degli articoli non e' credibile, o None.
 
@@ -122,13 +135,90 @@ def numerazione_patologica(articoli):
     tutti = _piu_ripetuto(numeri)
     if tutti <= MAX_RIPETIZIONI_NUMERO:
         return None
-    nel_corpo = _piu_ripetuto([_numero_testo(a) for a in articoli if not a.get("allegato")])
+    corpo = [_numero_testo(a) for a in articoli if not a.get("allegato")]
+    nel_corpo = _piu_ripetuto(corpo)
     totale, disordini = disordine_allegati(articoli)
-    if nel_corpo <= MAX_RIPETIZIONI_NUMERO and totale and disordini <= SOGLIA_DISORDINE * totale:
+    corpo_credibile = nel_corpo <= MAX_RIPETIZIONI_NUMERO or _sezioni_da_uno(corpo)
+    if corpo_credibile and (not totale or disordini <= SOGLIA_DISORDINE * totale):
         return None
     return (f"numerazione patologica: uno stesso numero d'articolo ricorre {tutti} volte "
             f"su {len(numeri)} articoli ({nel_corpo} nel corpo, {disordini} passi fuori "
             f"sequenza su {totale} articoli d'allegato)")
+
+
+def _in_coda(destinazione, rimandi):
+    """I rimandi tornano testo dell'articolo che li precede, con l'intestazione
+    che il riconoscitore aveva tolto: "Art. 4 Comma 7-8-13 Regolamentazione
+    d'uso ... da 200.000 a 500.000"."""
+    for a in rimandi:
+        testa = " ".join(x for x in (f"Art. {_numero_testo(a)}", (a.get("rubrica") or "").strip()) if x)
+        commi = a.get("commi") or [{"testo": ""}]
+        for k, c in enumerate(commi):
+            testo = f"{testa} {c['testo']}".strip() if k == 0 else c["testo"]
+            destinazione["commi"].append({**c, "testo": testo, "numero": "", "commaImplicito": True,
+                                          "numerazioneAnomala": False})
+
+
+def rimandi_come_testo(articoli):
+    """Le intestazioni che sono rimandi, non articoli, tornano testo.
+
+    Due forme, dopo che articoli.py ha reso univoci i numeri:
+
+      - la **tabella in coda al corpo**: D-57-2000 chiude con la tabella delle
+        sanzioni, una riga per violazione, e ogni riga comincia con l'articolo
+        violato ("Art. 4 / Comma 7-8-13"). Dopo l'art. 14 il parser leggeva
+        4, 4, 4, 4, 4, 5, 5, 8, 12: nove articoli ripetuti, e 03_load.py
+        rifiutava l'atto. Le ripetizioni in fondo al corpo che non sono
+        capitoli ripartiti da 1 (R-0-1883, vedi _sezioni_da_uno) diventano
+        commi dell'articolo prima;
+      - l'**allegato che non parte da 1** e salta: i moduli della L-108-2011
+        citano "Art. 7" e "art. 9" della legge, e ogni modulo diventava un
+        allegato con un articolo 9. Tutto l'allegato diventa testo
+        dell'articolo prima.
+
+    Le tabelle delle violazioni (allegati_tabellari, `tabella`) restano come
+    sono. E si interviene solo dove serve: se 03_load.py rifiuterebbe l'atto
+    e, dopo, non lo rifiuta piu'. Sull'archivio dell'08/10 la regola senza
+    questo vincolo toccava 49 atti, quasi tutti giusti com'erano: allegati
+    con l'"Articolo Unico", decreti allegati che ripartono.
+    """
+    if (not articoli or any(a.get("strutturaDedotta") for a in articoli)
+            or not numerazione_patologica(articoli)):
+        return articoli
+    fuori = [dict(a, commi=[dict(c) for c in a.get("commi") or []]) for a in articoli]
+
+    fine = next((k for k, a in enumerate(fuori) if a.get("allegato")), len(fuori))
+    inizio = fine
+    while inizio > 1 and fuori[inizio - 1].get("numeroOriginale") and "-rip" in str(fuori[inizio - 1]["numero"]):
+        inizio -= 1
+    coda = fuori[inizio:fine]
+    if len(coda) >= 2 and not _sezioni_da_uno([_numero_testo(a) for a in fuori[:fine]]):
+        _in_coda(fuori[inizio - 1], coda)
+        fuori = fuori[:inizio] + fuori[fine:]
+
+    sezioni = {}
+    for k, a in enumerate(fuori):
+        if a.get("allegato") and not a.get("tabella"):
+            sezioni.setdefault(a["allegato"], []).append(k)
+    via = set()
+    for posizioni in sezioni.values():
+        if posizioni[0] == 0 or posizioni != list(range(posizioni[0], posizioni[-1] + 1)):
+            continue
+        interi = [_intero(_numero_testo(fuori[k])) for k in posizioni]
+        disordini = (interi[0] != 1) + sum(1 for p, q in zip(interi, interi[1:])
+                                           if p is None or q is None or q - p not in (0, 1))
+        if interi[0] != 1 and disordini > SOGLIA_DISORDINE * len(interi):
+            precedente = posizioni[0] - 1
+            while precedente in via:
+                precedente -= 1
+            _in_coda(fuori[precedente], [fuori[k] for k in posizioni])
+            via.update(posizioni)
+    fuori = [a for k, a in enumerate(fuori) if k not in via]
+    if numerazione_patologica(fuori):
+        return articoli
+    for i, a in enumerate(fuori):
+        a["ordine"] = i
+    return fuori
 
 
 def _riga_della_firma(righe, quale):
@@ -480,3 +570,26 @@ assert numerazione_patologica(_rimandi).startswith("numerazione patologica")
 # Ripetizioni nel corpo: si rifiuta anche con allegati in ordine.
 _corpo = [_art("4") for _ in range(5)] + [_art(f"all-{n}", "Allegato", str(n)) for n in (1, 2)]
 assert numerazione_patologica(_corpo).startswith("numerazione patologica")
+# Capitoli che ripartono da 1 (R-0-1883): non e' patologica.
+assert _sezioni_da_uno(["Unico", "1", "2", "3", "1", "2", "1", "2", "3", "1"])
+assert not _sezioni_da_uno(["1", "2", "14", "4", "4", "5"])
+_capitoli = [_art(n) for n in ["Unico"] + [str(k) for k in range(1, 16)] + ["1", "2", "3", "1", "2", "1", "2", "1", "2"]]
+assert numerazione_patologica(_capitoli) is None
+
+
+# La tabella delle sanzioni in coda al corpo (D-57-2000) torna testo dell'art. 14.
+def _con_testo(numero, testo, originale=None, allegato=None):
+    return {"numero": numero, "numeroOriginale": originale, "allegato": allegato,
+            "commi": [{"numero": "1", "testo": testo}]}
+
+
+_sanzioni = ([_con_testo(str(n), f"testo {n}") for n in range(1, 15)]
+             + [_con_testo(f"4-rip{k}", f"Comma {k} da 100.000", "4") for k in range(2, 7)]
+             + [_con_testo("5-rip2", "mancata autorizzazione", "5")])
+_piegati = rimandi_come_testo(_sanzioni)
+assert [a["numero"] for a in _piegati] == [str(n) for n in range(1, 15)]
+assert [c["testo"] for c in _piegati[-1]["commi"]][:3] == ["testo 14", "Art. 4 Comma 2 da 100.000", "Art. 4 Comma 3 da 100.000"]
+assert len(_sanzioni) == 20 and len(_sanzioni[13]["commi"]) == 1
+# Un atto che 03 accetta non si tocca, anche con ripetizioni in coda.
+_due = [_con_testo(str(n), "x") for n in range(1, 4)] + [_con_testo("2-rip2", "y", "2"), _con_testo("3-rip2", "z", "3")]
+assert rimandi_come_testo(_due) is _due
