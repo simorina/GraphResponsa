@@ -245,6 +245,9 @@ def scarica_testo(url_doc, cartella, nome_file_atteso=None):
             membri = [i for i in z.infolist() if not i.is_dir()]
             pdf_membri = [i for i in membri if i.filename.lower().endswith(".pdf")]
             # Il testo normativo e' il PDF senza suffisso " All. X" o prefisso "All."
+            # - ne' "Allegato": lo ZIP della L-200-2011 (bilancio 2012) ha
+            # "ALLEGATO Z.pdf", il nome piu' corto, e il grafo ha avuto il Piano
+            # strategico al posto della legge ("1) L200-2011+All.V.pdf").
             principali = [
                 i for i in pdf_membri
                 if " all." not in Path(i.filename).name.lower()
@@ -253,6 +256,7 @@ def scarica_testo(url_doc, cartella, nome_file_atteso=None):
                 and not Path(i.filename).name.lower().startswith("all.")
                 and not Path(i.filename).name.lower().startswith("all_")
                 and not Path(i.filename).name.lower().startswith("all ")
+                and not Path(i.filename).name.lower().startswith("allegat")
             ]
             if not principali and pdf_membri:
                 principali = pdf_membri
