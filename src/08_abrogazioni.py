@@ -1236,13 +1236,15 @@ def main():
     # efficacia: 38 atti, fino al 17/09 dati per vivi perche' qui
     # si cercava solo "ABROGAT". Anche loro sono caduti per intero; `decaduto`
     # dice come, e il titolo lo porta scritto. "ABGROGATO" e' un refuso del
-    # portale (DD-37-2019).
+    # portale (DD-37-2019). E fra parentesi: "(DECADUTO) Decreto Delegato 10
+    # marzo 2017 n.28" - undici decreti del 2015-2019, dati per vivi fino
+    # al 09/10 perche' qui si guardava solo l'inizio del titolo.
     dal_titolo, decaduti = set(), set()
     for r in g.query("""
         MATCH (n:Norma)
-        WHERE toUpper(n.titolo) STARTS WITH 'ABROGAT' OR toUpper(n.titolo) STARTS WITH 'ABGROGAT'
-           OR toUpper(n.titolo) STARTS WITH 'DECADUT'
-        RETURN n.id AS id, toUpper(n.titolo) STARTS WITH 'DECADUT' AS decaduto
+        WITH n, toUpper(trim(replace(coalesce(n.titolo, ''), '(', ''))) AS t
+        WHERE t STARTS WITH 'ABROGAT' OR t STARTS WITH 'ABGROGAT' OR t STARTS WITH 'DECADUT'
+        RETURN n.id AS id, t STARTS WITH 'DECADUT' AS decaduto
     """):
         dal_titolo.add(r["id"])
         if r["decaduto"]:
