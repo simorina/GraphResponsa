@@ -488,7 +488,99 @@ def estrai_citazioni(testo, id_norma_corrente, preambolo=False):
             "commaCitato": comma_citato,
             "testo": re.sub(r"\s+", " ", m.group(0)).strip(),
         })
-    return citazioni
+    return citazioni + citazioni_di_codici(testo, id_norma_corrente)
+
+
+# I codici si citano per nome: "l'art. 184 del Codice Penale", "ai sensi del
+# Codice della Strada". Senza estremi la citazione non si leggeva, e il 09/10
+# 1.654 commi nominavano il Codice Penale e solo 137 vi erano collegati (quelli
+# che scrivevano anche "Legge 25 febbraio 1974 n.17"); il Codice di Procedura
+# Penale ne aveva 125, collegati zero.
+#
+# Il nome dice quale codice ma non sempre quale atto: il Codice Penale e' la
+# L-0-1865 fino al 1974 e la L-17-1974 dopo. Decide l'anno dell'atto che cita,
+# e dove l'anno non basta - il 1974, l'anno del passaggio - si tace. "Il
+# previgente codice penale" e' il vecchio anche in un atto recente; "il nuovo
+# codice di procedura penale" e' un codice che non c'e' ancora. Il codice di un
+# altro Stato ("codice penale italiano", "militare") non e' sammarinese.
+#   (nome, [(dall'anno, all'anno, tipo, numero, anno dell'atto)])
+CODICI = [
+    ("codice di procedura penale", [(0, 9999, "Legge", 0, 1878)]),
+    ("codice penale", [(0, 1973, "Legge", 0, 1865), (1975, 9999, "Legge", 17, 1974)]),
+    ("codice della strada", [(2008, 9999, "Decreto Delegato", 67, 2008)]),
+    ("codice ambientale", [(2012, 9999, "Decreto Delegato", 44, 2012)]),
+]
+RE_CODICE = re.compile(
+    r"(?<![A-Za-zÀ-ÿ])(?P<nome>codice\s+di\s+procedura\s+penale|codice\s+penale"
+    r"|codice\s+della\s+strada|codice\s+ambientale)\b", re.I)
+# "art. 206 c.p.", "art. 58-bis c.p.p.": l'abbreviazione vale solo accanto a un articolo.
+RE_CODICE_BREVE = re.compile(r"\bart(?:icol[oi]|t?\.)\s*(?P<art>\d+(?:\s*-?\s*(?:bis|ter|quater|quinquies|"
+                             r"sexies|septies|octies|nonies|decies))?)\s*,?\s+(?P<nome>c\.\s?p\.\s?p\.|c\.\s?p\.)"
+                             r"(?!\s?[a-z]\.)", re.I)
+_STRANIERO = re.compile(r"^\s*(?:italian|militar|del\s+regno|della\s+repubblica\s+italiana|"
+                        r"vaticano|svizzer|tedesc|frances|ital\.)", re.I)
+_VECCHIO = re.compile(r"(?:previgente|abrogat\w|vecchio|precedente|cessat\w)\s+$", re.I)
+_NUOVO = re.compile(r"nuov\w\s+$", re.I)
+
+
+def citazioni_di_codici(testo, id_norma_corrente):
+    proprio = re.match(r"^[A-Z]+-\d+-(\d{4})", id_norma_corrente or "")
+    anno_atto = int(proprio.group(1)) if proprio else None
+    fuori = []
+    trovati = [(m, re.sub(r"\s+", " ", m.group("nome").lower())) for m in RE_CODICE.finditer(testo)]
+    trovati += [(m, "codice di procedura penale" if m.group("nome").lower().count("p") == 2 else "codice penale")
+                for m in RE_CODICE_BREVE.finditer(testo)]
+    for m, nome in trovati:
+        if _STRANIERO.match(testo[m.end():m.end() + 40]):
+            continue
+        davanti = testo[max(0, m.start("nome") - 20):m.start("nome")]
+        vecchio, nuovo = _VECCHIO.search(davanti), _NUOVO.search(davanti)
+        if nome == "codice di procedura penale" and nuovo:
+            continue                      # un codice futuro
+        atti = dict(CODICI)[nome]
+        if nome == "codice penale" and vecchio:
+            scelto = atti[0]
+        elif nome == "codice penale" and nuovo and anno_atto and anno_atto >= 1974:
+            scelto = atti[1]
+        else:
+            scelto = next((a for a in atti if anno_atto and a[0] <= anno_atto <= a[1]), None)
+        if not scelto:
+            continue
+        _, _, tipo, numero, anno = scelto
+        if norma_id(tipo, numero, anno) == id_norma_corrente:
+            continue
+        if "art" in m.groupdict():
+            # l'abbreviazione porta con se' l'articolo: "art. 58-bis c.p.p."
+            articolo = re.sub(r"\s*-?\s*(?=[a-z])", "-", m.group("art").lower(), count=1)
+            comma = None
+        else:
+            bersaglio = RE_BERSAGLIO.search(testo[max(0, m.start("nome") - 90):m.start("nome")])
+            articolo = articolo_citato(bersaglio) if bersaglio else None
+            comma = bersaglio.group(2) if bersaglio else None
+        fuori.append({
+            "tipo": tipo, "numero": numero, "anno": anno,
+            "articoloCitato": articolo, "commaCitato": comma,
+            "testo": re.sub(r"\s+", " ", testo[max(0, m.start("nome") - 0):m.end("nome")]).strip(),
+        })
+    return fuori
+
+
+for _testo, _id, _atteso in [
+    ("ai sensi dell'art. 184 del Codice Penale", "L-5-2000", [(17, 1974, "184")]),
+    ("ai sensi dell'art. 184 del Codice Penale", "D-5-1960", [(0, 1865, "184")]),
+    ("le pene previste dal codice penale", "L-5-1974", []),             # l'anno del passaggio
+    ("con l'entrata in vigore del nuovo codice penale", "L-86-1974", [(17, 1974, None)]),
+    ("secondo il previgente codice penale", "L-5-2000", [(0, 1865, None)]),
+    ("come prevede il codice penale italiano", "L-5-2000", []),
+    ("le pene dell'art. 206 c.p. e dell'art. 58-bis c.p.p.", "L-5-1991", [(17, 1974, "206"), (0, 1878, "58-bis")]),
+    ("fino all'entrata in vigore del nuovo Codice di Procedura Penale", "L-83-1992", []),
+    ("ai sensi del Codice della Strada", "DD-1-2010", [(67, 2008, None)]),
+    ("ai sensi del Codice della Strada", "L-5-2000", []),
+    ("l'art. 3 c.p.c.", "L-5-2000", []),
+    ("le disposizioni del codice penale", "L-17-1974", []),             # il codice stesso
+]:
+    _letto = [(c["numero"], c["anno"], c["articoloCitato"]) for c in citazioni_di_codici(_testo, _id)]
+    assert _letto == _atteso, f"codici: {_testo!r} in {_id} -> {_letto}"
 
 
 assert [(c["numero"], c["anno"], c["articoloCitato"]) for c in estrai_citazioni(
