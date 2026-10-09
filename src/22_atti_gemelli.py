@@ -339,6 +339,70 @@ def abrogazioni(g, piano, articoli, date):
     return risultato, scarti
 
 
+# --- le parti abrogate ---------------------------------------------------------
+#
+# 08 annota le parti abrogate che non sono nodi (una lettera, un comma che nel
+# testo non e' separato, un titolo, l'atto tranne un articolo) su articoli e
+# norme: `partiAbrogate`, con l'atto in `partiAbrogateDa`. Sul gemello valgono
+# alle stesse condizioni delle abrogazioni intere - un atto posteriore a
+# entrambi, l'articolo omologo, lo stesso testo - e si aggiungono a quelle che
+# il gemello ha gia', senza doppioni: 08 le azzera e le riscrive, e questo
+# script va rieseguito dopo.
+
+Q_PARTI = """
+UNWIND $norme AS nid
+MATCH (n:Norma {id: nid})
+OPTIONAL MATCH (n)-[:HA_ARTICOLO]->(a:Articolo) WHERE a.partiAbrogate IS NOT NULL
+RETURN nid AS norma, n.partiAbrogate AS partiNorma, n.partiAbrogateDa AS fontiNorma,
+       collect(CASE WHEN a IS NULL THEN null ELSE {numero: a.numero, testo: a.testo,
+               parti: a.partiAbrogate, fonti: a.partiAbrogateDa} END) AS articoli
+"""
+
+Q_SCRIVI_PARTI = """
+UNWIND $voci AS x
+MATCH (b:{etichetta} {{id: x.id}}) WHERE NOT x.descrizione IN coalesce(b.partiAbrogate, [])
+SET b.partiAbrogate = coalesce(b.partiAbrogate, []) + x.descrizione,
+    b.partiAbrogateDa = coalesce(b.partiAbrogateDa, []) + x.fonte
+"""
+
+
+def parti(g, piano, articoli, date):
+    """[{id del gemello, descrizione, fonte, parte}] e gli scarti."""
+    norme = sorted({x for p in piano for x in (p["a"], p["b"])})
+    righe = {r["norma"]: r for r in g.query(Q_PARTI, {"norme": norme})}
+    fonti = sorted({f for r in righe.values() for f in (r["fontiNorma"] or [])}
+                   | {f for r in righe.values() for a in r["articoli"] for f in a["fonti"]})
+    date.update({r["id"]: (r["anno"] or 0, r["data"] or "") for r in g.query(Q_DATE, {"ids": fonti})})
+    risultato, scarti = [], Counter()
+    for p in piano:
+        ultimo = max(date[p["a"]], date[p["b"]])
+        for da, verso in ((p["a"], p["b"]), (p["b"], p["a"])):
+            r = righe.get(da)
+            if not r:
+                continue
+            for descrizione, fonte in zip(r["partiNorma"] or [], r["fontiNorma"] or []):
+                if fonte not in date or date[fonte] <= ultimo:
+                    scarti["abrogazione anteriore al gemello o senza fonte"] += 1
+                    continue
+                risultato.append({"id": verso, "descrizione": descrizione, "fonte": fonte,
+                                  "parte": f"{da} -> {verso}"})
+            for a in r["articoli"]:
+                articolo = next((x for x in articoli[da] if x["numero"] == a["numero"]), None)
+                omo, _ = omologo(p["tipo"], articolo, articoli[verso]) if articolo else (None, None)
+                for descrizione, fonte in zip(a["parti"], a["fonti"]):
+                    if fonte not in date or date[fonte] <= ultimo:
+                        scarti["abrogazione anteriore al gemello o senza fonte"] += 1
+                    elif omo is None:
+                        scarti["nessun articolo omologo"] += 1
+                    elif somiglianza(a["testo"], omo["testo"]) < STESSO_TESTO:
+                        scarti["l'omologo ha un testo diverso"] += 1
+                    else:
+                        risultato.append({"id": omo["id"], "descrizione": descrizione, "fonte": fonte,
+                                          "parte": f"{da} art. {a['numero']} -> {omo['id']}"})
+    # la stessa parte puo' arrivare due volte (ratifica e coordinato dello stesso atto)
+    return list({(v["id"], v["descrizione"]): v for v in risultato}.values()), scarti
+
+
 Q_SCRIVI_ARCHI = """
 UNWIND $archi AS x
 MATCH (cm:Comma {id: x.comma}), (a:Articolo {id: x.articolo})
@@ -419,6 +483,13 @@ def main():
     for motivo, n in scarti.most_common():
         print(f"   non propagate: {n:>4}  {motivo}")
 
+    sezioni, scarti_parti = parti(g, piano, articoli, date)
+    print(f"\n  parti abrogate da propagare al gemello: {len(sezioni)}")
+    for v in sezioni[:10]:
+        print(f"   {v['parte']} da {v['fonte']}: {v['descrizione'][:90]}")
+    for motivo, n in scarti_parti.most_common():
+        print(f"   non propagate: {n:>4}  {motivo}")
+
     if not scrivi:
         print("\n  Nulla scritto. Aggiungi --scrivi per applicare al grafo.")
         return
@@ -437,6 +508,8 @@ def main():
                                          for v in abrogati if not v["comma"]]})
     g.query(Q_SCRIVI_COMMI, {"voci": [{"id": v["id"], "fonti": v["fonti"]}
                                       for v in abrogati if v["comma"]]})
+    g.query(Q_SCRIVI_PARTI.format(etichetta="Articolo"), {"voci": [v for v in sezioni if "/art-" in v["id"]]})
+    g.query(Q_SCRIVI_PARTI.format(etichetta="Norma"), {"voci": [v for v in sezioni if "/art-" not in v["id"]]})
     conta = g.query("""
         MATCH ()-[r:CITA_ARTICOLO]->() WHERE r.origine IN $nostre
         WITH r.origine AS origine, count(r) AS n RETURN collect([origine, n]) AS archi
