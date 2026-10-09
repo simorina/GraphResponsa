@@ -22,7 +22,11 @@ dell'art. 1 una riga della sua tabella di sanzioni). Per ogni atto coinvolto:
   - il JSON si riscrive con la lettura nuova.
 
 Restano fuori gli atti con articoli riscritti dai testi coordinati e quelli
-ricomposti da 13_atto_composto.py. Il backup tiene gli articoli di prima con
+ricomposti da 13_atto_composto.py. Con `--tieni-coordinati` gli atti con
+articoli coordinati si ricaricano lo stesso, ma quegli articoli restano come
+sono - testo, commi, vettori, archi - e si ricrea solo il resto: la L-200-2011
+(bilancio 2012) aveva il PDF di un allegato e tre articoli invece di 69, e
+l'art. 52 sta nella raccolta coordinata sull'edilizia sovvenzionata. Il backup tiene gli articoli di prima con
 tutti gli archi, e i commi per intero - vettore compreso - solo dove il testo
 non torna nella lettura nuova.
 
@@ -110,6 +114,7 @@ RETURN a.id AS id, properties(a) AS proprieta,
 
 Q_CANCELLA = """
 MATCH (:Norma {id: $norma})-[:HA_ARTICOLO]->(a:Articolo)
+WHERE NOT a.id IN $tenuti
 OPTIONAL MATCH (a)-[:HA_COMMA]->(c:Comma)
 DETACH DELETE c, a
 """
@@ -313,7 +318,7 @@ def main():
         if (dati["id"] not in indicati) if indicati is not None else not coinvolto(dati):
             continue
         stato = g.query(Q_STATO, {"norma": dati["id"]})
-        if any(r["coordinato"] for r in stato):
+        if any(r["coordinato"] for r in stato) and "--tieni-coordinati" not in sys.argv:
             saltati["con testo coordinato"].append(dati["id"])
             continue
         nuovo = leggi(dati)
@@ -420,8 +425,17 @@ def main():
         impropri = rinvii_impropri(norma, b["articoli"], nuovo)
         uscenti, uscenti_persi = novelle_uscenti(b["articoli"], nuovo)
 
-        g.query(Q_CANCELLA, {"norma": norma})
+        # Gli articoli dei testi coordinati restano: con --tieni-coordinati
+        # l'atto si ricarica, ma non loro.
+        tenuti = {r["id"] for r in p["stato"] if r["coordinato"]}
+        g.query(Q_CANCELLA, {"norma": norma, "tenuti": sorted(tenuti)})
         articoli, citazioni, cit_preambolo = carica.prepara(nuovo)
+        # quelli che si scrivono: il JSON resta intero, e' la lettura del parser
+        scritti = [a for a in nuovo["articoli"] if a["id"] not in tenuti]
+        if tenuti:
+            articoli = [a for a in articoli if a["id"] not in tenuti]
+            citazioni = [c for c in citazioni if c["commaId"].split("/c-")[0] not in tenuti]
+            conta["articoli coordinati tenuti com'erano"] += len(tenuti)
         if "--testo-nuovo" in sys.argv:
             # Col PDF sbagliato era sbagliato anche il preambolo, e le sue
             # citazioni: si riscrivono insieme agli articoli.
@@ -444,12 +458,12 @@ def main():
         if puntuali:
             g.query(carica.Q_CITA_ARTICOLO, {"citazioni": puntuali})
         commi = [{"id": c["id"], "embedding": vettori_commi[c["testo"]]}
-                 for a in nuovo["articoli"] for c in a["commi"] if c["testo"] in vettori_commi]
+                 for a in scritti for c in a["commi"] if c["testo"] in vettori_commi]
         for i in range(0, len(commi), LOTTO):
             g.query(Q_VETTORI_COMMI, {"commi": commi[i:i + LOTTO]})
         g.query(Q_VETTORI_ARTICOLI, {"articoli": [
             {"id": a["id"], "embedding": vettori_rubriche[a["rubrica"]]}
-            for a in nuovo["articoli"] if a.get("rubrica") in vettori_rubriche]})
+            for a in scritti if a.get("rubrica") in vettori_rubriche]})
         if novelle:
             g.query(Q_NOVELLE, {"archi": novelle})
         if impropri:
