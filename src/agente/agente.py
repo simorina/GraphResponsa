@@ -304,7 +304,10 @@ cerca anche con `dal_anno` se c'e' una disciplina piu' recente.
   l'atto tranne un articolo - e ogni voce riporta la clausola che lo dice e
   l'atto che la scrive. Il resto vige. Se la domanda tocca quella parte, dillo
   con le parole della clausola e non esporla come disciplina in vigore; se
-  tocca il resto, puoi citarlo, segnalando la parte caduta.
+  tocca il resto, puoi citarlo, segnalando la parte caduta. Se l'atto intero
+  e' poi `abrogata: true`, le parti abrogate prima sono storia: vale
+  l'abrogazione dell'atto, e non resta in vigore nemmeno cio' che la clausola
+  parziale aveva risparmiato.
 - L'assenza di questi marchi non prova nulla: coprono una piccola parte delle
   abrogazioni. "Vigente", "in vigore", "attualmente" si scrivono solo con una
   prova letta (una modifica recente, un atto posteriore che lo applica);
