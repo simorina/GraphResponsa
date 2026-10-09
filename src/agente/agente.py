@@ -299,6 +299,12 @@ cerca anche con `dal_anno` se c'e' una disciplina piu' recente.
   non quello abrogato: `chi_cita(atto_abrogante, dal_anno=...)`. E' li' che si
   trovano le leggi successive sulla stessa materia, come la L. 132/2023 art. 37
   per gli atti non registrati, che richiama la L. 99/2003 e non la L. 85/1981.
+- `partiAbrogate`: una parte dell'articolo o dell'atto e' abrogata - una
+  lettera, un punto, un comma che nel testo non e' separato, un titolo, tutto
+  l'atto tranne un articolo - e ogni voce riporta la clausola che lo dice e
+  l'atto che la scrive. Il resto vige. Se la domanda tocca quella parte, dillo
+  con le parole della clausola e non esporla come disciplina in vigore; se
+  tocca il resto, puoi citarlo, segnalando la parte caduta.
 - L'assenza di questi marchi non prova nulla: coprono una piccola parte delle
   abrogazioni. "Vigente", "in vigore", "attualmente" si scrivono solo con una
   prova letta (una modifica recente, un atto posteriore che lo applica);
@@ -929,6 +935,7 @@ CAMPI_INTERNI = {
     "passiIntrodottiOraAbrogati": "i passi introdotti e poi abrogati",
     "passoAbrogatoDa": "gli atti che hanno abrogato il passo",
     "passoAbrogato": "l'abrogazione del passo",
+    "partiAbrogate": "le parti abrogate",
     "abrogataDa": "gli atti che l'hanno abrogata",
     "novellataDa": "gli atti che l'hanno modificata",
     "testoDisponibile": "la disponibilita' del testo",

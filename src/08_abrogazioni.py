@@ -118,10 +118,43 @@ non dimostra niente. Per questo l'informazione entra nel prompt come avviso
 esclusivamente POSITIVO: la presenza dell'arco autorizza a dire "abrogata",
 l'assenza non autorizza a dire "vigente".
 
+## Dal 09/10: elenchi, forme del verbo, parti
+
+Misurato sui commi del grafo, prima e dopo, con le stesse verifiche di
+risoluzione: atti abrogati dai testi 451 -> 649, articoli 177 -> 343, commi
+73 -> 84; delle clausole che abrogano qualcosa se ne leggevano il 44%, ora il
+60%, piu' un 10% di clausole generiche che per natura non nominano bersagli.
+
+  - gli ELENCHI dopo i due punti ("Sono abrogati: a) ...; b) ...") e il tipo
+    al plurale ("i Decreti Reggenziali ... n.10 e ... n.8"): si leggeva la
+    prima voce di 752 (espandi);
+  - le altre forme del verbo - "viene abrogato", "si intendono abrogati",
+    "sono integralmente abrogati" - e la negazione (_prepara);
+  - le abbreviazioni "l'art. 4", "dell'art. 24", "gli artt." e il comma
+    ordinale, "il 4° comma", "il secondo comma dell'articolo 6";
+  - "abrogato e sostituito DAL PRESENTE DECRETO." e' un'abrogazione; "abrogato
+    e cosi' sostituito:" una riscrittura, e prima non si distinguevano;
+  - le PARTI che non sono nodi - una lettera, un punto, il comma di un
+    articolo antico che e' un comma solo, un titolo, l'atto tranne un articolo
+    - si annotano sull'articolo o sulla norma (partiAbrogate, con l'atto in
+    partiAbrogateDa): 351 su 198 nodi. Non si marcano abrogati, perche' il
+    resto vive.
+
+Con l'occasione tre difetti che marcavano il bersaglio sbagliato: gli articoli
+di un elenco andavano a OGNI atto nominato dopo (ora al primo), un riferimento
+poteva scavalcare un altro atto fino agli estremi del successivo, e "ad
+eccezione", "limitatamente" nella frase non fermavano le marcature d'articolo
+(L-140-1985 art. 6 risultava abrogato per intero, ma ne resta l'ultimo comma).
+
+Restano fuori 552 clausole: 240 non nominano l'atto nel comma (lo nomina
+l'articolo o il comma prima), 166 lo nominano senza estremi ("Legge 15 aprile
+1926", "Codice Penale"), 146 rinviano all'atto stesso ("del presente decreto").
+
     .venv/Scripts/python.exe src/08_abrogazioni.py           # solo misura
     .venv/Scripts/python.exe src/08_abrogazioni.py --scrivi  # scrive nel grafo
 """
 
+import collections
 import datetime
 import json
 import re
@@ -233,10 +266,45 @@ LOOKAHEAD = 70
 RISCRITTURA = re.compile(r"\be\s+cos[iì]\s+sostituit", re.I)
 
 
+# La limitazione e' l'esclusione detta al contrario: "sono abrogati gli artt. 1
+# e 3 della Legge n.16/1990, LIMITATAMENTE ALLE PARTI che prevedono il
+# censimento" (L-118-1991) toglie un pezzo dei due articoli, non gli articoli.
+LIMITAZIONE = re.compile(r"(limitatamente|nell[ae]\s+part[ei]\b|per\s+la\s+parte|per\s+le\s+parti|"
+                         r"relativamente\s+a|per\s+quanto\s+(?:riguarda|concerne|attiene)|"
+                         r"nei\s+limiti)", re.I)
+
+
+# Negli elenchi la partizione segue l'atto invece di precederlo: "Legge 26
+# settembre 1980 n. 73, ARTT. 1, 2, 3, 4, 5 commi 1°, 2°" (L-15-1983) abroga
+# degli articoli, non la legge.
+PARTE_DOPO = re.compile(r"^\s*,?\s*(?:e\s+succ\w*\s+modific\w*\s*,?\s*)?(?:limitatamente\b|artt?\.|articol|comm[ai]\b|"
+                        r"letter[ae]\b|punt[oi]\b|capitol|titol[oi]\b|capo\b|capi\b|sezion|allegat|tabell)", re.I)
+# "in relazione al quale L'EFFETTO ABROGATIVO SI PRODUCE CON L'AVVIO dell'UPA"
+# (L-48-2014): la decorrenza e' un evento, e da qui non si sa se e' avvenuto.
+EVENTO_DOPO = re.compile(r"effetto\s+abrogativo|si\s+produce\s+con|a\s+seguito\s+dell?'?\s*"
+                         r"(?:avvio|istituzione|operativit)", re.I)
+
+
 def _escluso(testo, fine):
     """Dopo l'atto agganciato c'e' qualcosa che nega l'abrogazione piena?"""
     coda = testo[fine:fine + LOOKAHEAD].split(";")[0]
-    return bool(ESCLUSIONE.search(coda) or RISCRITTURA.search(coda))
+    return bool(ESCLUSIONE.search(coda) or RISCRITTURA.search(coda) or LIMITAZIONE.search(coda)
+                or PARTE_DOPO.search(coda) or EVENTO_DOPO.search(testo[fine:fine + 2 * LOOKAHEAD]))
+
+
+def _frase_limitata(testo, inizio, fine):
+    """La frase che contiene la clausola restringe o eccettua qualcosa?
+
+    Per articoli e commi si guarda la frase intera, fino al punto e virgola o
+    al punto che la chiude: la limitazione puo' stare dopo l'atto ("della Legge
+    n.16/1990, limitatamente alle parti...") e la clausola agganciata finisce
+    prima. Costa qualche marcatura buona dove l'eccezione riguarda un'altra
+    voce dell'elenco; nel dubbio si tace.
+    """
+    prima = max(testo.rfind(";", 0, inizio), testo.rfind(". ", 0, inizio))
+    dopo = [i for i in (testo.find(";", fine), testo.find(". ", fine)) if i >= 0]
+    frase = testo[prima + 1:min(dopo) if dopo else len(testo)]
+    return bool(LIMITAZIONE.search(frase) or ESCLUSIONE.search(frase))
 
 # ------------------------------------------------------------ dentro l'atto
 #
@@ -249,7 +317,10 @@ def _escluso(testo, fine):
 # "L'articolo 8 della Legge n.146/2004 e' abrogato" - e NON "All'articolo 8 ...
 # il punto 3 e' abrogato", che modifica dentro. Il \b davanti a l' esclude gia'
 # "all'articolo" e "dell'articolo": fra le due l non c'e' confine di parola.
-ARTICOLO = re.compile(r"\bl'articol[oi]\s+(\d+[^\s;,]*)[^;]{0,90}?\b(?:è|e')\s+abrogat", re.I)
+# "l'art. 4", "l'Art.9", "l'art. n. 7": gli atti abbreviano quanto scrivono per
+# esteso, e 24 clausole si perdevano solo per questo.
+_ART = r"(?:articol[oi]\s+|art\.\s*)(?:n\.\s*)?"
+ARTICOLO = re.compile(rf"\bl'{_ART}(\d+[^\s;,]*)[^;]{{0,90}}?\b(?:è|e')\s+abrogat", re.I)
 # Per gli atti interi avevo costruito le due direzioni, per gli articoli una
 # sola: "e' abrogato l'articolo 1-bis del Decreto Delegato n.97/2025" - il
 # verbo prima e il bersaglio dopo - non veniva letta affatto, ed e' una forma
@@ -257,13 +328,13 @@ ARTICOLO = re.compile(r"\bl'articol[oi]\s+(\d+[^\s;,]*)[^;]{0,90}?\b(?:è|e')\s+
 # stesso, perche' "e' abrogato l'articolo 27 dell'ALLEGATO A alla Legge
 # n.188/2011" colpisce un articolo dell'allegato, che il grafo non modella.
 ARTICOLO_AVANTI = re.compile(
-    r"(?:è|e')\s+abrogat[ao]\s+l'articol[oi]\s+(\d+[^\s;,]*)([^;]{0,60})", re.I)
+    rf"(?:è|e')\s+abrogat[ao]\s+l'{_ART}(\d+[^\s;,]*)([^;]{{0,60}})", re.I)
 # "Il comma 3 dell'articolo 3 della Legge n.92/2008 e' abrogato"
 COMMA = re.compile(r"\bi[l]?\s+comm[ai]\s+([\d\s,ebisterquan]{1,40}?)\s+"
-                   r"dell'articolo\s+(\d+[^\s,;]*)[^;]{0,90}?(?:è|e'|sono)\s+abrogat", re.I)
+                   rf"dell'{_ART}(\d+[^\s,;]*)[^;]{{0,90}}?(?:è|e'|sono)\s+abrogat", re.I)
 # ...e la stessa cosa col verbo davanti, che e' altrettanto comune.
 COMMA_AVANTI = re.compile(r"(?:è|e'|sono)\s+abrogat[aeio]\s+i[l]?\s+comm[ai]\s+"
-                          r"([\d\s,ebisterquan]{1,40}?)\s+dell'articolo\s+"
+                          rf"([\d\s,ebisterquan]{{1,40}}?)\s+dell'{_ART}"
                           r"(\d+[^\s,;]*)([^;]{0,70})", re.I)
 # "L'articolo 86, comma 2, della Legge n.92/2008 e' abrogato": stesso bersaglio
 # dei due sopra - un comma - ma nominato in ordine inverso, prima l'articolo.
@@ -273,10 +344,33 @@ COMMA_AVANTI = re.compile(r"(?:è|e'|sono)\s+abrogat[aeio]\s+i[l]?\s+comm[ai]\s+
 # gruppo successivo: marcava abrogato il comma 1, che e' vivo, invece del 14.
 # Il difetto era nascosto dall'ambiguita' di "n. 68/2020", che prima scartava
 # il bersaglio: risolto il tipo, e' venuto allo scoperto.
-ART_COMMA = re.compile(r"\bl'articolo\s+(\d+[^\s,;]*)\s*,\s*comm[ai]\s+"
+ART_COMMA = re.compile(rf"\bl'{_ART}(\d+[^\s,;]*)\s*,\s*comm[ai]\s+"
                        r"([\d\s,ebisterquan]{1,30}?)(?!\d)\s*,?\s*([^;]{0,70}?)"
                        r"(?:è|e'|sono)\s+abrogat", re.I)
-ART_COMMA_AVANTI = re.compile(r"(?:è|e'|sono)\s+abrogat[aeio]\s+l'articolo\s+"
+# Il comma ordinale: "e' abrogato il 4° comma dell'articolo 22", "il secondo
+# comma dell'articolo 6 ... e' abrogato", "l'articolo 43, terzo comma, ...".
+# 103 clausole scrivono cosi'. Il numero diventa una cifra e il bersaglio si
+# risolve come gli altri commi: dove l'articolo e' un comma implicito solo -
+# le leggi antiche - il comma non esiste come nodo e non si marca nulla.
+# "L'ultimo comma" resta fuori: quale sia lo dice l'articolo, non il testo.
+ORDINALI_COMMA = {"primo": "1", "secondo": "2", "terzo": "3", "quarto": "4", "quinto": "5",
+                  "sesto": "6", "settimo": "7", "ottavo": "8", "nono": "9", "decimo": "10"}
+_ORD = r"(?:(\d{1,2})\s*[°º]|(" + "|".join(ORDINALI_COMMA) + r"))"
+COMMA_ORD = re.compile(rf"\bil\s+{_ORD}\s+comma\s+dell'{_ART}(\d+[^\s,;]*)"
+                       r"[^;]{0,90}?(?:è|e')\s+abrogat", re.I)
+COMMA_ORD_AVANTI = re.compile(rf"(?:è|e')\s+abrogat[o]\s+il\s+{_ORD}\s+comma\s+dell'{_ART}"
+                              r"(\d+[^\s,;]*)([^;]{0,70})", re.I)
+ART_COMMA_ORD = re.compile(rf"\bl'{_ART}(\d+[^\s,;]*)\s*,\s*{_ORD}\s+comma\s*,?"
+                           r"([^;]{0,70}?)(?:è|e')\s+abrogat", re.I)
+ART_COMMA_ORD_AVANTI = re.compile(rf"(?:è|e')\s+abrogat[o]\s+l'{_ART}(\d+[^\s,;]*)\s*,\s*"
+                                  rf"{_ORD}\s+comma([^;]{{0,70}})", re.I)
+
+
+def _ordinale(m, cifra, parola):
+    return m.group(cifra) or ORDINALI_COMMA[m.group(parola).lower()]
+
+
+ART_COMMA_AVANTI = re.compile(rf"(?:è|e'|sono)\s+abrogat[aeio]\s+l'{_ART}"
                               r"(\d+[^\s,;]*)\s*,\s*comm[ai]\s+"
                               r"([\d\s,ebisterquan]{1,30}?)(?!\d)\s*,?\s*([^;]{0,70})", re.I)
 
@@ -288,9 +382,9 @@ ART_COMMA_AVANTI = re.compile(r"(?:è|e'|sono)\s+abrogat[aeio]\s+l'articolo\s+"
 # elencati, e l'atto a cui l'arco punta dev'essere fra quelli nominati nel
 # tratto. Con entrambi, raccogliere una cifra di troppo non produce un arco.
 LISTA = r"([\d\s,ebisterquan]{1,60}?)"
-ARTICOLI = re.compile(rf"sono\s+abrogat[ei]\s+(?:gli\s+)?articoli\s+{LISTA}"
+ARTICOLI = re.compile(rf"sono\s+abrogat[ei]\s+(?:gli\s+)?(?:articoli|artt\.)\s+{LISTA}"
                       r"\s+(?:del|della|dell')([^;]{0,70})", re.I)
-ARTICOLI_INDIETRO = re.compile(rf"\bgli\s+articoli\s+{LISTA}"
+ARTICOLI_INDIETRO = re.compile(rf"\bgli\s+(?:articoli|artt\.)\s+{LISTA}"
                                r"\s+(?:del|della|dell')([^;]{0,70}?)"
                                r"\s+sono\s+abrogat[ei]", re.I)
 NUMERO = re.compile(r"\b(\d+(?:\s*(?:bis|ter|quater))?)\b", re.I)
@@ -317,7 +411,18 @@ def _con_allegato(numero, tratto):
     return f"all-{numero}" if IN_ALLEGATO.search(tratto) else numero
 # "abrogato E SOSTITUITO dal seguente" non abroga: l'articolo resta, riscritto.
 # Marcarlo morto nasconderebbe la disciplina vigente invece di rivelarla.
-SOSTITUZIONE = re.compile(r"abrogat\w*\s+e\s+sostituit", re.I)
+# Anche "abrogato e COSI' sostituito": "l'articolo 33 della Legge n.15/1983
+# viene abrogato e cosi' sostituito: 1. I superstiti..." (L-157-2022) e' una
+# riscrittura, e letto come abrogazione toglieva dal vigente l'articolo
+# riscritto. Non lo e' invece "abrogato e sostituito DAL PRESENTE DECRETO.":
+# il testo nuovo e' un altro atto, e il vecchio cade davvero (D-89-1979).
+SOSTITUZIONE = re.compile(
+    r"abrogat\w*\s+e\s+(?:cos[iì]\s+)?sostituit"
+    r"(?!\w*\s+(?:dal|dalla)\s+present\w*\s+(?:decreto|legge|regolamento)\w*\s*(?:[.;]|$))", re.I)
+assert SOSTITUZIONE.search("l'articolo 33 della Legge n.15 è abrogato e così sostituito: 1. I")
+assert SOSTITUZIONE.search("L'articolo 3 della Legge n.55/1994 è abrogato e sostituito dal seguente.")
+assert SOSTITUZIONE.search("L'articolo 1 del Decreto n.39 è abrogato e sostituito dal presente: “Art.1")
+assert not SOSTITUZIONE.search("L'art. n. 7 del Decreto 17 febbraio 1977 n. 8 è abrogato e sostituito dal presente Decreto.")
 # "abrogato DALL'ENTRATA IN VIGORE del presente decreto": un differimento che
 # DIFFERITA non vede, perche' pretende una cifra dopo "dal".
 DIFFERITA_EVENTO = re.compile(r"abrogat\w+\s+dall'entrata", re.I)
@@ -338,30 +443,31 @@ def _fermo(testo):
 def articoli_abrogati(testo):
     """I numeri d'articolo colpiti per intero, ognuno con gli atti nominati
     accanto. Quasi sempre vuoto."""
-    testo = testo.translate(APOSTROFI)
+    testo = _prepara(testo)
     if _fermo(testo):
         return {}
     fuori = {}
     for m in ARTICOLO.finditer(testo):
-        if SPEZZA.search(m.group(0)) or (SOTTO_ARTICOLO.search(m.group(0))
+        if _frase_limitata(testo, m.start(), m.end()) or _spezzato(m.group(0)) or (SOTTO_ARTICOLO.search(m.group(0))
                                          and not _nell_allegato(m.group(0))):
             continue
         fuori.setdefault(_con_allegato(m.group(1).strip(".,"), m.group(0)), set()).update(
-            atti_con_tipo(m.group(0)))
+            atti_con_tipo(_primo_atto(testo[m.end(1):m.end()])))
     for m in ARTICOLO_AVANTI.finditer(testo):
         # qui il verbo precede: il tratto da controllare e' quello DOPO il
         # numero, dove si annidano "dell'Allegato A" e ", comma 2,".
-        if SOTTO_ARTICOLO.search(m.group(2)) and not _nell_allegato(m.group(2)):
+        if _frase_limitata(testo, m.start(), m.end()) or (
+                SOTTO_ARTICOLO.search(m.group(2)) and not _nell_allegato(m.group(2))):
             continue
         fuori.setdefault(_con_allegato(m.group(1).strip(".,"), m.group(2)), set()).update(
-            atti_con_tipo(m.group(2)))
+            atti_con_tipo(_primo_atto(m.group(2))))
     # gli ELENCHI: la lista dei numeri sta fra "articoli" e "del/della", dove
     # date e importi non entrano, e l'atto sta nel tratto che segue.
     for espressione in (ARTICOLI, ARTICOLI_INDIETRO):
         for m in espressione.finditer(testo):
-            if SOTTO_ARTICOLO.search(m.group(2)):
+            if SOTTO_ARTICOLO.search(m.group(2)) or _frase_limitata(testo, m.start(), m.end()):
                 continue
-            atti = atti_con_tipo(m.group(2))
+            atti = atti_con_tipo(_primo_atto(m.group(2)))
             for n in NUMERO.finditer(m.group(1)):
                 fuori.setdefault(n.group(1), set()).update(atti)
     return fuori
@@ -379,7 +485,7 @@ def commi_abrogati(testo):
     Qui invece i numeri di comma stanno in un gruppo delimitato, fra "comma" e
     "dell'articolo", dove non entrano date ne' importi.
     """
-    testo = testo.translate(APOSTROFI)
+    testo = _prepara(testo)
     if _fermo(testo):
         return []
     fuori = []
@@ -390,14 +496,241 @@ def commi_abrogati(testo):
              (ART_COMMA, 2, 1, 3), (ART_COMMA_AVANTI, 2, 1, 3)]
     for espressione, gc, ga, gatto in forme:
         for m in espressione.finditer(testo):
-            if SOTTO_COMMA.search(m.group(0)) or SPEZZA.search(m.group(0)):
+            if (SOTTO_COMMA.search(m.group(0)) or _spezzato(m.group(0))
+                    or _frase_limitata(testo, m.start(), m.end())):
                 continue
             articolo = _con_allegato(m.group(ga).strip(".,"), m.group(gatto))
-            atti = atti_con_tipo(m.group(gatto))
+            # l'atto e' il primo nominato dopo il numero d'articolo
+            atti = atti_con_tipo(_primo_atto(testo[m.end(ga):m.end()]))
             for n in NUMERO.finditer(m.group(gc)):
                 if (n.group(1), articolo, atti) not in fuori:
                     fuori.append((n.group(1), articolo, atti))
+    # il comma ordinale: (cifra, parola) del numero, gruppo dell'articolo
+    for espressione, cifra, parola, ga in ((COMMA_ORD, 1, 2, 3), (COMMA_ORD_AVANTI, 1, 2, 3),
+                                           (ART_COMMA_ORD, 2, 3, 1), (ART_COMMA_ORD_AVANTI, 2, 3, 1)):
+        for m in espressione.finditer(testo):
+            if (SOTTO_COMMA.search(m.group(0)) or _spezzato(m.group(0))
+                    or _frase_limitata(testo, m.start(), m.end())):
+                continue
+            articolo = _con_allegato(m.group(ga).strip(".,"), testo[m.end(ga):m.end()])
+            atti = atti_con_tipo(_primo_atto(testo[m.end(ga):m.end()]))
+            voce = (_ordinale(m, cifra, parola), articolo, atti)
+            if voce not in fuori:
+                fuori.append(voce)
     return fuori
+
+
+# ------------------------------------------------- le parti che non sono nodi
+#
+# Piu' di un terzo delle clausole che abrogano qualcosa di preciso non colpisce
+# un nodo del grafo: "la lettera d) del comma 1 dell'articolo 3", "il secondo
+# comma dell'art. 13" di una legge antica, dove l'articolo e' un comma solo,
+# "gli artt. 1 e 3 ... limitatamente alle parti che prevedono il censimento",
+# "il Titolo II della Legge...". Fino al 09/10 non lasciavano traccia, e
+# l'articolo risultava intero e vivo.
+#
+# Non si possono marcare abrogati - l'articolo vive, ne e' caduto un pezzo -
+# ma si possono annotare: la parte abrogata, con le parole della clausola e
+# l'atto che la abroga, sull'articolo se la clausola ne nomina uno, sulla
+# norma se nomina una partizione piu' grande. L'agente legge l'annotazione e
+# dice che quel pezzo non vale piu', senza dichiarare morto il resto.
+#
+# Le guardie sono quelle delle abrogazioni piene, piu' una: la clausola deve
+# nominare UN atto solo. Un elenco che mescola atti diversi non si attribuisce.
+PARTE_SOTTO = re.compile(r"\b(letter[ae]|punt[oi]|capovers\w*|period[oi]|parol[ae]|alinea|"
+                         r"comm[ai]|titol[oi]|capo|capi|capitol[oi]|sezion[ei]|tabell[ae]|"
+                         r"allegat[oi]|parte|parti|voce|voci)\b", re.I)
+GENERICA = re.compile(r"\b(?:tutte|ogni|qualsiasi|qualunque)\s+(?:le\s+)?(?:altre\s+)?"
+                      r"(?:precedenti\s+)?(?:norm|disposizion)|in\s+contrasto|incompatibil", re.I)
+VERBO = re.compile(r"(?:è|e'|sono)\s+abrogat", re.I)
+RIF_ARTICOLO = re.compile(r"\bart(?:icol[oi]|t?\.)\s*(?:n\.\s*)?(\d+(?:\s*-?\s*(?:" + "|".join(
+    ("bis", "ter", "quater", "quinquies", "sexies", "septies", "octies")) + r"))?)\b", re.I)
+_FINE_CLAUSOLA = re.compile(r";|\.\s+(?=[A-ZÈ])")
+# "e' abrogato il punto 8) ... ED E' SOSTITUITO dal seguente": riscritto, non tolto.
+PARTE_RISCRITTA = re.compile(r"\bed?\s+(?:è|e'|sono)\s+(?:cos[iì]\s+)?sostituit", re.I)
+# L'atto nominato come fondamento non e' quello che perde la parte: "e'
+# abrogato il Regolamento ... AI SENSI DEL Decreto n.46/1999" (R-2-2020).
+ATTO_COME_BASE = re.compile(r"(?:ai\s+sensi|in\s+attuazione|in\s+esecuzione)\s+del(?:la|l')?\s*" + TIPO, re.I)
+# "sono abrogati, DALLA DATA DELLA piena operativita' dell'Ufficio...": la
+# decorrenza e' un evento, e da qui non si sa se e' avvenuto.
+DECORRENZA_EVENTO = re.compile(r"dalla\s+data\s+(?:della|del|di)\s+(?!entrata\s+in\s+vigore\s+"
+                               r"del(?:la)?\s+present)", re.I)
+DESCRIZIONE_MAX = 320
+
+
+def _clausole(testo):
+    """Il comma diviso dove finisce una clausola: punto e virgola, o punto
+    seguito da maiuscola. "n. 25" e "art. 4" non dividono."""
+    return [c.strip() for c in _FINE_CLAUSOLA.split(testo) if c.strip()]
+
+
+def numero_articolo(numero):
+    """"13 bis" e "13bis" come il grafo li numera: "13-bis"."""
+    return re.sub(r"\s*-?\s*(?=[a-z])", "-", numero.strip().lower(), count=1)
+
+
+def parti_abrogate(testo):
+    """Le parti abrogate che non sono un nodo: [{descrizione, articolo, atti}].
+
+    `articolo` e' il numero dell'articolo se la clausola ne nomina uno solo
+    (fuori dagli allegati), altrimenti None e la parte va sulla norma.
+    """
+    fuori = []
+    for c in _clausole(_prepara(testo)):
+        if not VERBO.search(c) or not PARTE_SOTTO.search(c) and not (
+                LIMITAZIONE.search(c) or ESCLUSIONE.search(c)):
+            continue
+        if (GENERICA.search(c) or decorrenza_non_maturata(c) or _salvezza_blocca(c)
+                or SOSTITUZIONE.search(c) or RISCRITTURA.search(c) or DIFFERITA_EVENTO.search(c)
+                or PARTE_RISCRITTA.search(c) or ATTO_COME_BASE.search(c) or DECORRENZA_EVENTO.search(c)):
+            continue
+        # cio' che si legge come abrogazione piena non e' una parte
+        if bersagli(c) or any(articoli_abrogati(c).values()) or any(a for _, _, a in commi_abrogati(c)):
+            continue
+        atti = atti_con_tipo(c)
+        if len({(n, a) for n, a, _ in atti}) != 1:
+            continue
+        # l'articolo nominato DOPO un'eccezione e' quello che sopravvive: "e'
+        # abrogata la Legge n.126/2001 ad esclusione dell'articolo 6"
+        eccezione = ESCLUSIONE.search(c)
+        confine = eccezione.start() if eccezione else len(c)
+        articoli = {numero_articolo(m.group(1)) for m in RIF_ARTICOLO.finditer(c) if m.start() < confine}
+        # "gli artt. 1 e 3": piu' articoli, la parte va sulla norma
+        plurale = re.search(r"\b(?:artt\.|articoli)\s", c[:confine], re.I)
+        articolo = (next(iter(articoli)) if len(articoli) == 1 and not plurale
+                    and not IN_ALLEGATO.search(c) else None)
+        fuori.append({"descrizione": c[:DESCRIZIONE_MAX], "articolo": articolo, "atti": atti})
+    return fuori
+
+
+# ------------------------------------------------------------- gli elenchi
+#
+# "Sono abrogati: a) la Legge n.82/1994; b) l'articolo 2 della Legge
+# n.112/1994; c) la Sezione II del Capo I del Decreto n.162/2021". Il verbo
+# compare una volta sola, le voci stanno dopo i due punti separate da punto e
+# virgola, e ogni espressione si fermava al primo: 752 voci in 129 elenchi,
+# di cui si leggeva la prima. Ogni voce diventa la frase che sarebbe se fosse
+# scritta da sola - "e' abrogato" + voce - con davanti cio' che precede il
+# verbo, cosi' una decorrenza ("dal 1° gennaio 2030 sono abrogati:") vale per
+# tutte. Poi la leggono le espressioni di sempre, con le guardie di sempre.
+ELENCO = re.compile(r"\b(?:è|e'|sono)\s+abrogat[aeio]\s*(?:i\s+seguenti|le\s+seguenti|gli\s+atti\s+seguenti"
+                    r"|i\s+seguenti\s+atti)?[^:;.]{0,40}:", re.I)
+_ENUMERATORE = re.compile(r"^\s*(?:[-–•·]|\(?[a-z]{1,2}\)|\d{1,2}\))\s*", re.I)
+# Il tipo al plurale: "sono abrogati i Decreti Reggenziali 20 gennaio 1997 n.10
+# e 16 gennaio 2001 n.8", "le leggi 1 dicembre 1967, n. 50, 1 dicembre 1967, n. 51".
+PLURALI = {"leggi": "la Legge", "decreti reggenziali": "il Decreto Reggenziale",
+           "decreti delegati": "il Decreto Delegato", "decreti consiliari": "il Decreto Consiliare",
+           "decreti legge": "il Decreto Legge", "decreti": "il Decreto", "regolamenti": "il Regolamento"}
+TIPO_PLURALE = re.compile(r"\bsono\s+abrogat[ei]\s+(?:i|le|gli)\s+(leggi|decreti\s+reggenziali|decreti\s+delegati|"
+                          r"decreti\s+consiliari|decreti\s*[-–]?\s*legge|decreti|regolamenti)\b([^;]{0,300})", re.I)
+_VOCE_DATA = re.compile(r"(\d{1,2}\s*[°º]?\s+(?:" + _MESI_RE + r")\s+\d{4})\s*,?\s*(n\.?\s*\d+)"
+                        r"|(?:^|,|\be(?:d)?\b)\s*(n\.?\s*\d+)(?!\s*/)\b", re.I)
+
+
+def espandi(testo):
+    """Il comma e, dopo, ogni voce dei suoi elenchi scritta come frase sua."""
+    t = _prepara(testo)
+    fuori = [testo]
+    for m in ELENCO.finditer(t):
+        testa = t[max(0, t.rfind(".", 0, m.start()) + 1):m.start()]
+        if SOSTITUZIONE.search(t[m.start():m.end() + 30]) or RISCRITTURA.search(t[m.start():m.end() + 30]):
+            continue
+        for voce in t[m.end():].split(";"):
+            voce = _ENUMERATORE.sub("", voce.strip())
+            if not voce:
+                continue
+            plurale = re.match(r"(?:i|le|gli)\s", voce, re.I)
+            fuori.append(f"{testa} {'sono abrogati' if plurale else 'è abrogato'} {voce}")
+    for m in TIPO_PLURALE.finditer(t):
+        testa = t[max(0, t.rfind(".", 0, m.start()) + 1):m.start()]
+        singolare = PLURALI[re.sub(r"\s*[-–]\s*|\s+", " ", m.group(1).lower())]
+        coda = re.split(r"\b(?:legge|decreto|regolamento)\b", m.group(2), maxsplit=1, flags=re.I)[0]
+        voci = list(_VOCE_DATA.finditer(coda))
+        # cio' che segue l'ultima voce vale per tutte, se la frase finisce li':
+        # "le leggi n.50, n.51 e n.52, LE QUALI CONTINUERANNO TUTTAVIA AD
+        # APPLICARSI ai rapporti in corso". Se dopo viene un altro atto no.
+        resto = ""
+        if voci and coda == m.group(2):
+            fine = t.find(". ", m.end())
+            resto = coda[voci[-1].end():] + t[m.end():fine if fine >= 0 else len(t)]
+        data = None
+        for v in voci:
+            if v.group(1):
+                data, numero = v.group(1), v.group(2)
+            elif data:
+                numero = v.group(3)
+            else:
+                continue
+            fuori.append(f"{testa} è abrogato {singolare} {data} {numero}{resto}.")
+    return fuori
+
+
+PROVE_ELENCHI = [
+    ("Sono abrogati: a) la Legge 20 settembre 1994 n. 82; b) il Decreto 4 maggio 1990 n.5.",
+     [" è abrogato la Legge 20 settembre 1994 n. 82", " è abrogato il Decreto 4 maggio 1990 n.5."]),
+    ("A far data dal 1° gennaio 2030 sono abrogati: - la Legge n.5/1990",
+     ["A far data dal 1° gennaio 2030  è abrogato la Legge n.5/1990"]),
+    ("Sono abrogati i Decreti 27 novembre 1973 n. 41 e n. 43 nonchè il decreto 29 gennaio 1974 n. 6.",
+     [" è abrogato il Decreto 27 novembre 1973 n. 41.", " è abrogato il Decreto 27 novembre 1973 n. 43."]),
+    ("Gli articoli 17 e 18 sono abrogati e sostituiti coi seguenti: 17). Le contravvenzioni", []),
+]
+
+
+PROVE_VOCI = [
+    ("Sono espressamente abrogati: a) il Decreto Delegato 9 dicembre 2015 n. 179; b) la Legge "
+     "20 settembre 1994 n. 82 e successive modifiche; c) l'articolo 37 della Legge n. 188/2011.", [82, 179]),
+    ("Sono abrogati: - la Legge 13 giugno 1990 n.68 ad esclusione del suo articolo 4; - la Legge "
+     "29 settembre 2014 n.147.", [147]),
+    ("A decorrere dal 1° gennaio 2099 sono abrogati: - la Legge 29 settembre 2014 n.147.", []),
+    ("Abrogazione delle norme preesistenti. Sono abrogate: - Legge 26 settembre 1980 n. 73, artt. 1, 2, 3; "
+     "- Legge 2 luglio 1969 n. 38.", [38]),
+    ("In particolare sono abrogati: - Decreto Delegato 25 giugno 2009 n. 91 in relazione al quale "
+     "l'effetto abrogativo si produce con l'avvio dell'UPA; - Decreto Delegato 21 settembre 2009 n. 129.",
+     [129]),
+    ("Sono abrogati i Decreti Reggenziali 20 gennaio 1997 n. 10 e 16 gennaio 2001 n. 8.", [8, 10]),
+    ("Sono abrogate le leggi 1 dicembre 1967, n. 50, 1 dicembre 1967, n. 51, e 1 dicembre 1967, n. 52, "
+     "le quali continueranno tuttavia ad applicarsi ai rapporti in corso.", []),
+]
+
+
+def _prova_elenchi():
+    return [(t, str(atteso), str(espandi(t)[1:])) for t, atteso in PROVE_ELENCHI]
+
+
+PROVE_PARTI = [
+    # (testo, [(articolo, numero dell'atto)])
+    ("La lettera d), comma 1, dell'articolo 3 del Decreto Delegato n.101/2019 è abrogata.", [("3", 101)]),
+    ("Il punto 3) della tabella G di cui all'art. 5 del Decreto 16 giugno 1976 n. 30 è abrogato.",
+     [("5", 30)]),
+    ("Vengono abrogati gli artt. 1 e 3 della Legge 26 gennaio 1990, n.16, limitatamente alle parti "
+     "che prevedono il censimento.", [(None, 16)]),
+    ("L'articolo 6 della Legge 13 novembre 1985, n. 140 è abrogato, ad eccezione dell'ultimo comma.",
+     [("6", 140)]),
+    ("Sono abrogati il Titolo I della Legge 30 giugno 1964 n.37.", [(None, 37)]),
+    ("È abrogata la Legge 10 dicembre 2001 n. 126 ad esclusione dell'articolo 6.", [(None, 126)]),
+    # le abrogazioni piene restano piene, non diventano parti
+    ("Il comma 3 dell'articolo 3 della Legge n.92/2008 è abrogato.", []),
+    ("È abrogato l'articolo 8 della Legge n.146/2004.", []),
+    # generiche, riscritture e atti diversi nella stessa clausola: niente
+    ("Sono abrogate tutte le disposizioni della Legge 26 luglio 1989 n.78 in contrasto.", []),
+    ("La lettera b) dell'articolo 2 della Legge n.55/1994 è abrogata e così sostituita: “b) x”.", []),
+    ("Sono abrogati la lettera a) dell'articolo 2 della Legge n.5/1990 e il comma 3 "
+     "dell'articolo 4 del Decreto n.7/1991.", []),
+    ("E' abrogato il punto 8) al comma secondo dell'art.31 del Decreto 26 aprile 1995, n.56, "
+     "ed è sostituito dal seguente: “8) x”.", []),
+    ("E' abrogato il “Regolamento per le revisioni dei veicoli, ai sensi del Decreto Reggenziale "
+     "21 aprile 1999 n.46”, approvato dal Congresso di Stato.", []),
+    ("Sono abrogati, dalla data della piena operatività dell'Ufficio Marchi, gli articoli 5 "
+     "lettera b) della Legge 25 gennaio 1991 n.8.", []),
+]
+
+
+def _prova_parti():
+    esiti = []
+    for t, atteso in PROVE_PARTI:
+        letto = [(p["articolo"], next(iter(p["atti"]))[0]) for p in parti_abrogate(t)]
+        esiti.append((t, str(atteso), str(letto)))
+    return esiti
 
 
 # Il tipo dichiarato nel testo, contro il prefisso dell'id del bersaglio.
@@ -588,7 +921,7 @@ def decorrenza_non_maturata(testo, oggi=None):
 # quanto previsto all'articolo #" - perche' li' una parte dell'atto sopravvive
 # davvero. Sono una ventina di casi.
 SALVEZZA = re.compile(r"(fatt[oi]\s+salv[oi]|fatt[ae]\s+salv[ae]|salvo\s+quanto|"
-                      r"salv[oi]\s+gli\s+effetti|continuan?o?\s+ad?\s+"
+                      r"salv[oi]\s+gli\s+effetti|continu(?:an?o?|eranno|er[aà])\s+(?:tuttavia\s+|pero'\s+)?ad?\s+"
                       r"(?:avere\s+applicazione|applicarsi|trovare\s+applicazione))", re.I)
 # Cio' che viene fatto salvo: se sono atti, effetti o validita', l'atto e'
 # comunque caduto. La distinzione si legge nelle parole subito dopo.
@@ -607,7 +940,29 @@ def _salvezza_blocca(testo):
 
 # Tutti gli atti nominati nel testo, senza le guardie dell'abrogazione: serve
 # solo a sapere DI CHI parla la frase, per confrontarlo col bersaglio dell'arco.
-NOMINATO = re.compile(rf"\b{TIPO}[^;]{{0,50}}?{RIF}", re.I)
+# Fra il tipo e gli estremi non puo' comparire un altro atto: in "gli articoli
+# 1, 2, 3 della Legge 15 Aprile 1926 nonche' la Legge 28 Febbraio 1942 n.5" la
+# legge del 1926 non ha numero, e l'espressione larga la scavalcava fino agli
+# estremi della seconda, attribuendole tre articoli che non sono suoi.
+NOMINATO = re.compile(rf"\b{TIPO}(?:(?!\b(?:legge|decreto|regolamento)\b)[^;]){{0,50}}?{RIF}", re.I)
+_TIPO_NUDO = re.compile(rf"\b{TIPO}", re.I)
+
+
+def _primo_atto(tratto):
+    """Il tratto fino al primo atto nominato, se quell'atto ha gli estremi.
+
+    Negli elenchi d'articoli l'atto e' quello che segue i numeri, non ogni atto
+    del tratto: "gli articoli 6 e 147 della Legge n.40/1969, la Legge n.40/1987"
+    abroga due articoli della prima e la seconda per intero, e prendendo tutti
+    gli atti l'art. 6 risultava abrogato anche nella seconda. Se il primo atto
+    non ha estremi leggibili, non si attribuisce nulla.
+    """
+    t = tratto.translate(APOSTROFI)
+    primo = _TIPO_NUDO.search(t)
+    m = NOMINATO.search(t)
+    if not primo or not m or m.start() != primo.start():
+        return ""
+    return t[:m.end()]
 
 
 def atti_nominati(testo):
@@ -745,10 +1100,58 @@ PROVE = [
 # La traduzione e' globale ma innocua - nessuna espressione dipende dall'acuto.
 APOSTROFI = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "é": "è", "É": "È"})
 
+# Il verbo ha piu' forme di "e' abrogato" / "sono abrogati", e le espressioni
+# ne conoscevano solo quelle due: "viene abrogato il Decreto 23 febbraio 1982
+# n.18", "gli articoli 16 e 17 della Legge n.18/1920 si intendono abrogati",
+# "sono integralmente abrogati i Decreti Reggenziali...". Si riportano alla
+# forma canonica prima di leggere, cosi' ogni espressione le riconosce senza
+# doverle elencare. "e' stato abrogato" resta fuori: racconta un'abrogazione
+# fatta da altri, e attribuirla all'atto che la racconta sarebbe falso.
+# La negazione si neutralizza: "non e' abrogato" non deve diventare il suo
+# contrario.
+_VERBI = [
+    (re.compile(r"\bnon\s+(?:è|e'|sono|viene|vengono|si\s+intend\w+)\s+(?:\w+mente\s+)?abrogat", re.I),
+     "non_abrogat"),
+    (re.compile(r"\b(?:viene|resta|rimane|risulta|si\s+intende)\s+(?:\w+mente\s+)?abrogat", re.I), "è abrogat"),
+    (re.compile(r"\b(?:vengono|restano|rimangono|risultano|si\s+intendono)\s+(?:\w+mente\s+)?abrogat", re.I),
+     "sono abrogat"),
+    (re.compile(r"\b(è|e'|sono)\s+(?:altresì\s+|inoltre\s+|pertanto\s+)?(?:\w+mente\s+)abrogat", re.I),
+     r"\1 abrogat"),
+]
+
+
+# "Sono abrogati il comma 4 e il comma 5 dell'art. 24" e' "i commi 4 e 5".
+_DUE_COMMI = re.compile(r"\bil\s+comma\s+(\d+(?:\s*(?:bis|ter|quater))?)\s+e\s+il\s+comma\s+"
+                        r"(\d+(?:\s*(?:bis|ter|quater))?)\b", re.I)
+
+
+def _prepara(testo):
+    """Apostrofi e verbo nella forma che le espressioni conoscono."""
+    testo = testo.translate(APOSTROFI)
+    for espressione, forma in _VERBI:
+        testo = espressione.sub(forma, testo)
+    return _DUE_COMMI.sub(r"i commi \1 e \2", testo)
+
+
+def _spezzato(tratto):
+    """Il tratto scavalca una frase? Il punto finale non conta: in "del
+    decreto 26 febbraio 2002 n. 25." il punto chiude la clausola, e "n. 25."
+    passava per un capoverso numerato."""
+    return bool(SPEZZA.search(tratto.rstrip(" .")))
+
+
+assert _prepara("A decorrere dalla pubblicazione viene abrogato il Decreto") == \
+    "A decorrere dalla pubblicazione è abrogato il Decreto"
+assert _prepara("gli articoli 16 e 17 si intendono abrogati.") == "gli articoli 16 e 17 sono abrogati."
+assert _prepara("Sono integralmente abrogati i Decreti") == "Sono abrogati i Decreti"
+assert _prepara("È espressamente abrogato il comma 8") == "È abrogato il comma 8"
+assert "è abrogat" not in _prepara("Il Decreto n.4/1990 non è abrogato.")
+assert "è stato abrogato" in _prepara("il Decreto, che è stato abrogato dalla Legge n.5/1991,")
+
 
 def bersagli(testo):
     """Gli atti interi che questo comma abroga senza ambiguita'. Quasi sempre zero."""
-    testo = testo.translate(APOSTROFI)
+    testo = _prepara(testo)
     if decorrenza_non_maturata(testo) or _salvezza_blocca(testo):
         return []
     trovate = []
@@ -832,6 +1235,17 @@ PROVE_ARTICOLO = [
     ("È abrogato l'articolo 27 dell'Allegato A alla Legge n.188/2011.", 1),
     ("È abrogato l'articolo 27, lettera b), dell'Allegato A alla Legge n.188/2011.", 0),
     ("È abrogato l'articolo 5, comma 2, della Legge n.188/2011.", 0),
+    # le abbreviazioni e le altre forme del verbo
+    ("L'Art. 4 del Decreto 18 febbraio 1993 n.28 è abrogato", 1),
+    ("L'art.9 del Decreto 3 dicembre 1975 n.46 è abrogato.", 1),
+    ("L'art. n. 7 del Decreto 17 febbraio 1977 n. 8 è abrogato e sostituito dal presente Decreto.", 1),
+    ("L'articolo 1 del Decreto 15 marzo 2001 n. 39 è abrogato e sostituito dal presente: “Art.1 E'", 0),
+    ("A decorrere dal 1° gennaio 2023 l'articolo 33 della Legge 11 febbraio 1983 n.15 viene "
+     "abrogato e così sostituito: “1. I superstiti", 0),
+    ("Viene abrogato l'articolo 6 della Legge 14 marzo 1991 n.42.", 1),
+    ("Sono espressamente abrogati gli articoli 28, 29 e 30 della Legge 15 dicembre 1994 n.110.", 3),
+    ("Sono abrogati gli artt. 32, 33, 34 della Legge 16 dicembre 1976 n.76.", 3),
+    ("L'articolo 5 della Legge n.40/2014 non è abrogato.", 0),
 ]
 PROVE_COMMA = [
     ("E' abrogato l'articolo 5, comma 14 del Decreto-Legge n. 68/2020.", [("14", "5")]),
@@ -850,6 +1264,25 @@ PROVE_COMMA = [
     # il divario non deve scavalcare una frase
     ("il comma 3 dell'articolo 24 della Legge n.40/2014 e successive modifiche. "
      "3 bis. E' abrogato quanto segue.", []),
+    # l'abbreviazione e il comma ordinale, in cifra e in lettere
+    ("Sono abrogati il comma 4 e il comma 5 dell'art. 24 della Legge 30 luglio 1980 n.60.",
+     [("4", "24"), ("5", "24")]),
+    ("E' abrogato il 4° comma dell'articolo 22 del decreto 26 febbraio 2002 n. 25.", [("4", "22")]),
+    ("Il secondo comma dell'articolo 6 della Legge n.108/1985 è abrogato.", [("2", "6")]),
+    ("È abrogato il secondo comma dell'articolo unico del Decreto 23 aprile 2003 n. 47.", []),
+    ("L'articolo 43, terzo comma, della Legge 23 luglio 2010 n.130 viene abrogato.", [("3", "43")]),
+    ("Il secondo comma dell'articolo 6 della Legge n.108/1985 è abrogato e così sostituito: “x”.", []),
+    # "l'ultimo comma" lo dice l'articolo, non il testo: si tace
+    ("L'ultimo comma dell'articolo 6 della Legge n.108/1985 è abrogato.", []),
+]
+
+
+PROVE_ATTRIBUZIONE = [
+    ("Restano abrogati gli articoli 1, 2, 3 della Legge 15 Aprile 1926 nonchè la Legge "
+     "28 Febbraio 1942 n.5.", {"1": [], "2": [], "3": []}),
+    ("Sono espressamente abrogati gli articoli 6 e 147 della Legge del 2 Luglio 1969 n.40, "
+     "la Legge del 17 Marzo 1987 n.40 e l'articolo 11 della Legge 30 Marzo 1993 n.53.",
+     {"6": [40], "147": [40]}),
 ]
 
 
@@ -859,6 +1292,15 @@ def prova():
               for t, atteso in PROVE_ARTICOLO]
     esiti += [(t, str(atteso), str([(c, a) for c, a, _ in commi_abrogati(t)]))
               for t, atteso in PROVE_COMMA]
+    # A CHI vanno gli articoli: all'atto nominato subito dopo, e solo se ha
+    # estremi. La legge del 1926 non ha numero, e la seconda non c'entra.
+    for t, atteso in PROVE_ATTRIBUZIONE:
+        letto = {k: sorted(n for n, _, _ in v) for k, v in articoli_abrogati(t).items()}
+        esiti.append((t, str(atteso), str(letto)))
+    esiti += _prova_parti() + _prova_elenchi()
+    # e le voci degli elenchi lette dalle espressioni di sempre
+    esiti += [(t, str(atteso), str(sorted({n for x in espandi(t) for n, _, _ in bersagli(x)})))
+              for t, atteso in PROVE_VOCI]
     for t, atteso, letto in esiti:
         print(f"    {'ok  ' if letto == atteso else 'NO  '} atteso={atteso} "
               f"letto={letto}  {t[:60]}")
@@ -924,7 +1366,8 @@ def candidati(g):
               "tipo dell'atto discordante": 0, "data citata discordante": 0}
     for r in righe:
         testo = " ".join((r["testo"] or "").split())
-        trovato = bersagli(testo)
+        # il comma e ogni voce dei suoi elenchi, letta come frase sua
+        trovato = list(dict.fromkeys(v for x in espandi(testo) for v in bersagli(x)))
         if not trovato:
             scarti["nessun bersaglio riconosciuto"] += 1
             continue
@@ -1091,10 +1534,10 @@ def parziali(g):
     """)
     print(f"\n  commi abroganti nel corpus: {len(righe)}")
 
-    art, com = [], []
-    scarti = {"tipo discordante": 0, "atto assente o ambiguo": 0,
-              "verso invertito": 0, "articolo inesistente": 0,
-              "comma inesistente": 0}
+    art, com, parti = [], [], []
+    scarti = collections.Counter({"tipo discordante": 0, "atto assente o ambiguo": 0,
+                                  "verso invertito": 0, "articolo inesistente": 0,
+                                  "comma inesistente": 0})
     cache = {}
 
     def norma(atto):
@@ -1120,8 +1563,37 @@ def parziali(g):
 
     for r in righe:
         testo = " ".join((r["testo"] or "").split())
-        numeri = articoli_abrogati(testo)
-        coppie = commi_abrogati(testo)
+        frasi = espandi(testo)
+        numeri = {}
+        for x in frasi:
+            for k, v in articoli_abrogati(x).items():
+                numeri.setdefault(k, set()).update(v)
+        coppie = []
+        for x in frasi:
+            for v in commi_abrogati(x):
+                if v not in coppie:
+                    coppie.append(v)
+        voci_parti = []
+        for x in frasi:
+            for p in parti_abrogate(x):
+                if p not in voci_parti:
+                    voci_parti.append(p)
+        for p in voci_parti:
+            for atto in p["atti"]:
+                motivo, bersaglio = norma(atto)
+                if motivo or (atto[1] or 0) > (r["anno"] or 0):
+                    scarti["parte: " + (motivo or "verso invertito")] += 1
+                    continue
+                dove = bersaglio
+                if p["articolo"]:
+                    trovato = g.query("""
+                        MATCH (n:Norma {id: $b})-[:HA_ARTICOLO]->(a:Articolo)
+                        WHERE trim(coalesce(a.numero, '')) = $num
+                        RETURN a.id AS id
+                    """, {"b": bersaglio, "num": p["articolo"]})
+                    if len(trovato) == 1:
+                        dove = trovato[0]["id"]
+                parti.append({"fonte": r["fonte"], "dove": dove, "descrizione": p["descrizione"]})
         if not numeri and not coppie:
             continue
         for numero, atti in numeri.items():
@@ -1159,10 +1631,25 @@ def parziali(g):
                     MATCH (a)-[:HA_COMMA]->(cm:Comma)
                     WHERE replace(trim(coalesce(cm.numero, '')), ' ', '')
                         = replace($c, ' ', '')
+                      // il comma implicito e' l'articolo intero letto come un
+                      // comma solo: "il comma 1" non e' tutto quel testo
+                      AND NOT coalesce(cm.commaImplicito, false)
                     RETURN cm.id AS id
                 """, {"b": bersaglio, "num": numa, "c": numc})
                 if len(trovato) != 1:
                     scarti["comma inesistente"] += 1
+                    # Il comma non e' un nodo - l'articolo di una legge antica e'
+                    # un comma implicito solo: "il secondo comma dell'art. 13".
+                    # L'articolo c'e', e la parte si annota su di lui.
+                    articolo = g.query("""
+                        MATCH (n:Norma {id: $b})-[:HA_ARTICOLO]->(a:Articolo)
+                        WHERE trim(coalesce(a.numero, '')) = $num
+                        RETURN a.id AS id
+                    """, {"b": bersaglio, "num": numa})
+                    if len(articolo) == 1:
+                        clausola = next((x for x in _clausole(_prepara(testo)) if numa in x), testo)
+                        parti.append({"fonte": r["fonte"], "dove": articolo[0]["id"],
+                                      "descrizione": clausola[:DESCRIZIONE_MAX]})
                     continue
                 com.append({"fonte": r["fonte"], "bersaglio": bersaglio,
                             "commaId": trovato[0]["id"], "art": numa,
@@ -1170,7 +1657,7 @@ def parziali(g):
     for k, v in scarti.items():
         print(f"  scartati, {k:<32} {v:>5}")
     art += da_testi_coordinati(g)
-    return art, com
+    return art, com, parti
 
 
 # I testi coordinati dicono quali articoli sono caduti senza che lo si debba
@@ -1270,7 +1757,12 @@ def main():
     print(f"  per ratifica:              {len(marcati_ratifica):>4}")
     print(f"  ABROGATE IN TUTTO:         {len(tutte):>4}")
 
-    art, com = parziali(g)
+    art, com, parti = parziali(g)
+    # le parti si annotano una volta per nodo, fonte e testo
+    parti = list({(p["dove"], p["fonte"], p["descrizione"]): p for p in parti}.values())
+    print(f"\n  PARTI abrogate che non sono nodi: {len(parti)} "
+          f"(su {len({p['dove'] for p in parti if '/art-' in p['dove']})} articoli e "
+          f"{len({p['dove'] for p in parti if '/art-' not in p['dove']})} norme)")
     art_unici = {(a["fonte"] or "", a["artId"]): a for a in art}
     com_unici = {(c["fonte"], c["commaId"]): c for c in com}
     print(f"\n  ARTICOLI soppressi dentro atti vivi: "
@@ -1351,6 +1843,24 @@ def main():
         SET c.abrogato = true, c.abrogatoDa = x.fonti
     """, {"com": [{"id": i, "fonti": sorted({c["fonte"] for c in com if c["commaId"] == i})}
                   for i in {c["commaId"] for c in com}]})
+
+    # Le parti abrogate che non sono nodi, annotate sull'articolo o sulla
+    # norma: due liste parallele, la clausola e l'atto che la scrive.
+    g.query("""MATCH (x) WHERE (x:Articolo OR x:Norma) AND x.partiAbrogate IS NOT NULL
+               REMOVE x.partiAbrogate, x.partiAbrogateDa""")
+    per_nodo = collections.defaultdict(list)
+    for p in sorted(parti, key=lambda p: (p["dove"], p["fonte"])):
+        per_nodo[p["dove"]].append(p)
+    lotto = [{"id": k, "descrizioni": [p["descrizione"] for p in v], "fonti": [p["fonte"] for p in v]}
+             for k, v in per_nodo.items()]
+    g.query("""
+        UNWIND $parti AS x MATCH (a:Articolo {id: x.id})
+        SET a.partiAbrogate = x.descrizioni, a.partiAbrogateDa = x.fonti
+    """, {"parti": [x for x in lotto if "/art-" in x["id"]]})
+    g.query("""
+        UNWIND $parti AS x MATCH (n:Norma {id: x.id})
+        SET n.partiAbrogate = x.descrizioni, n.partiAbrogateDa = x.fonti
+    """, {"parti": [x for x in lotto if "/art-" not in x["id"]]})
 
     conferma = g.query("""
         MATCH ()-[r:ABROGA]->() WITH count(r) AS archi
