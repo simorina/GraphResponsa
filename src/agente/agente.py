@@ -21,9 +21,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent
-from langchain_anthropic import ChatAnthropic
 from langchain.agents.middleware import AgentMiddleware
-from langchain_anthropic.middleware import AnthropicPromptCachingMiddleware
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 from langchain_core.messages import SystemMessage
 from langgraph.checkpoint.memory import InMemorySaver
@@ -33,32 +31,16 @@ from .strumenti import STRUMENTI, grafo
 ROOT = Path(__file__).resolve().parent.parent.parent
 load_dotenv(ROOT / ".env")
 
-# Sovrascrivibile con MODELLO nell'ambiente, per confrontare i modelli a
-# parita' di tutto il resto senza toccare il codice.
-#
-# Sonnet 5 dal 17/09. Haiku 4.5 non seguiva in modo affidabile le regole su
-# rinvii, definizioni, vigenza e completezza: sulla chat reale sul trust
-# scriveva "elenco completo", inventava rubriche e una volta ha negato un
-# ricorso che l'art. 12 del DD 85/2013 disciplina. Sonnet, sulla stessa chat,
-# le rispetta. Costa il doppio per token (vedi PREZZI) e scrive risposte piu'
-# lunghe: il server tiene viva la connessione durante l'attesa (BATTITO).
-MODELLO = os.environ.get("MODELLO", "claude-sonnet-5")
-# Il fornitore lo sceglie il nome del modello: "gemini-..." dall'API di Google,
-# tutto il resto da Anthropic, e in mezzo il gateway OpenAI-compatibile di
-# Alibaba Model Studio, che serve modelli di case diverse - Qwen, DeepSeek,
-# Kimi, GLM - dietro la stessa chiave e lo stesso URL. Per questo il fornitore
-# qui e' il GATEWAY e non la casa che ha fatto il modello. Istruzioni, strumenti
-# e potatura restano gli stessi, cosi' il confronto e' a parita' di tutto.
-SUL_GATEWAY = ("qwen", "deepseek", "kimi", "glm")
-
-
-def fornitore_di(nome):
-    if nome.startswith("gemini"):
-        return "google"
-    return "alibaba" if nome.startswith(SUL_GATEWAY) else "anthropic"
-
-
-FORNITORE = fornitore_di(MODELLO)
+# Un modello solo, per decisione dell'01/11/2026: lo serve il gateway
+# OpenAI-compatibile di Alibaba Model Studio. Prima di quella data questo file
+# costruiva anche modelli Anthropic e Google e riconosceva dal prefisso del
+# nome quale delle tre strade prendere; quel codice non c'e' piu'. Chi dovesse
+# rimetterlo lo trova nella storia di git, non qui.
+MODELLO_UNICO = "deepseek-v4.1-flash-1017"
+# Resta leggibile dall'ambiente, ma solo per passare a uno snapshot nuovo dello
+# stesso modello senza ricostruire l'immagine. Qualunque nome senza una voce in
+# PREZZI si ferma subito (vedi il controllo sotto PREZZI).
+MODELLO = os.environ.get("MODELLO", MODELLO_UNICO)
 # I tenant regionali hanno host diversi, quindi si cambia dall'ambiente senza
 # toccare il codice.
 QWEN_BASE = os.environ.get("QWEN_BASE_URL",
@@ -105,8 +87,8 @@ GIRI_PRIMA_DI_CHIUDERE = int(os.environ.get("GIRI_PRIMA_DI_CHIUDERE", "8"))
 # partendo dal gateway, perche' e' li' che vive quel filtro.
 #
 # Vuota per scelta, dal 01/11/2026: si usa soltanto il modello di MODELLO, e
-# nessun altro modello viene interrogato, nemmeno come ripiego. Prima qui
-# c'erano deepseek-v4-pro-0813 e qwen3.8-max.
+# nessun altro modello viene interrogato, nemmeno come ripiego. Prima il
+# default elencava due modelli piu' grossi di altre case.
 #
 # Il prezzo va detto, perche' lo paga chi chiede: il filtro del gateway
 # respinge a intermittenza domande legittime - il 24/09 ha respinto "quali
@@ -119,16 +101,11 @@ GIRI_PRIMA_DI_CHIUDERE = int(os.environ.get("GIRI_PRIMA_DI_CHIUDERE", "8"))
 # la catena da se'.
 RISERVE = [n.strip() for n in os.environ.get("MODELLO_RISERVA", "").split(",")
            if n.strip() and n.strip() != MODELLO]
-# ChatAnthropic non manda la temperatura se non gliela si da', e l'API allora
-# usa la propria: 1.0, cioe' il massimo campionamento casuale. Su un assistente
-# giuridico e' la scelta peggiore possibile - la stessa domanda deve dare la
-# stessa risposta, e chi legge non sa quale delle due versioni ha ricevuto.
-# Si puo' alzare con TEMPERATURA nell'ambiente, per confrontare gli assetti.
+# Zero, e non per caso: su un assistente giuridico la stessa domanda deve dare
+# la stessa risposta, e chi legge non sa quale versione ha ricevuto. Il gateway
+# la temperatura la riceve e la rispetta, quindi gliela si manda sempre.
+# Si puo' alzare con TEMPERATURA nell'ambiente.
 TEMPERATURA = float(os.environ.get("TEMPERATURA", "0"))
-ACCETTANO_TEMPERATURA = {"claude-haiku-4-5"}
-# Su Gemini la temperatura la ascoltano i 2.5 e i flash-lite; dal 3.5 in su
-# il campionamento e' fisso.
-ASCOLTANO_TEMPERATURA = re.compile(r"gemini-(2\.5|3\.1-flash-lite)")
 
 MAX_GIRI = 12   # Ogni chiamata a uno strumento consuma DUE passi del grafo
                 # (nodo modello + nodo strumenti), quindi il tetto vero e'
@@ -165,67 +142,53 @@ INTERVALLO_BOZZA = 0.05
 SOGLIA_BOZZA = 250
 
 # Quanto costa rileggere un token dalla cache, in frazione del prezzo
-# d'ingresso. Su Anthropic e' un decimo, dichiarato. Su Qwen il listino distingue
-# due cache: quella esplicita, che si rilegge a un decimo ($0,032 su $0,32), e
-# quella IMPLICITA, che e' quella che ci tocca perche' non creiamo oggetti di
-# cache a mano, e costa $0,064, cioe' un quinto. Contarla a un decimo mostrerebbe
-# all'utente meta' del conto vero sulla parte riletta - lo stesso errore trovato
-# il 22/09 sulle scritture di Anthropic. Su Gemini il listino di 3.5-flash da'
-# $0,15 su $1,50, quindi un decimo; per i flash 3.6/3.7/3.8 Google non pubblica
-# la voce, e finche' non la pubblica tengo lo stesso rapporto.
-FATTORE_CACHE = {"anthropic": 0.10, "google": 0.10, "alibaba": 0.20}
+# d'ingresso, per un modello che non abbia un valore suo in PREZZI. Il listino
+# del gateway distingue due cache: quella esplicita, che si rilegge a un decimo
+# ($0,032 su $0,32), e quella IMPLICITA, che e' quella che ci tocca perche' non
+# creiamo oggetti di cache a mano, e costa $0,064, cioe' un quinto. Contarla a
+# un decimo mostrerebbe all'utente meta' del conto vero sulla parte riletta -
+# lo stesso errore trovato il 22/09 sulle scritture di Anthropic.
+FATTORE_CACHE = 0.20
 
 # Quanti passi del grafo costa una chiamata a uno strumento, che dipende da
 # quante ne lancia insieme il modello: chi le raggruppa spende meta' del tetto
-# di chi le fa una per volta. Vedi la misura sopra MAX_GIRI. Fuori da Anthropic
-# il tetto resta largo anche per chi le raggruppa - Qwen lo fa - perche' e' una
-# rete di sicurezza contro i cicli infiniti, non un budget da spendere: darne di
-# piu' non costa nulla a chi chiude in due giri, e toglie di mezzo il rischio di
-# tagliare la risposta a un modello nuovo che ancora non abbiamo misurato.
-PASSI_PER_CHIAMATA = {"anthropic": 2, "google": 4, "alibaba": 4}
+# di chi le fa una per volta. Vedi la misura sopra MAX_GIRI. Sul gateway il
+# tetto resta largo anche per chi le raggruppa, perche' e' una rete di
+# sicurezza contro i cicli infiniti e non un budget da spendere: darne di piu'
+# non costa nulla a chi chiude in due giri, e toglie di mezzo il rischio di
+# tagliare la risposta a uno snapshot nuovo che ancora non abbiamo misurato.
+PASSI_PER_CHIAMATA = 4
 
 # Prezzi per milione di token, per la stima mostrata nella UI: ingresso,
 # uscita, e quanto costa rileggere un token dalla cache in frazione
-# dell'ingresso. Il terzo valore sta qui e non in FATTORE_CACHE perche' cambia
-# da modello a modello e non da fornitore: sullo stesso gateway, Qwen rilegge a
-# un quinto e DeepSeek a un dodicesimo. Si scrive come divisione per lasciare in
-# chiaro i due numeri del listino.
+# dell'ingresso. Il terzo valore sta qui e non in FATTORE_CACHE perche' e' una
+# proprieta' del modello, non del gateway. Si scrive come divisione per
+# lasciare in chiaro i due numeri del listino.
+#
+# Flash: la cache si rilegge a un decimo. Il listino e' quello di punta; fra le
+# 22 e le 8 (UTC+8, cioe' fra le 16 e le 2 da noi) il gateway applica uno
+# sconto che non pubblica, quindi il conto mostrato puo' risultare piu' alto
+# del vero. Per lo snapshot datato il listino non pubblica una voce sua:
+# finche' non la pubblica tengo quella del flash non datato.
 PREZZI = {
-    "claude-haiku-4-5": (1.0, 5.0, 0.10),
-    "claude-sonnet-5": (2.0, 10.0, 0.10),
-    "claude-opus-5": (5.0, 25.0, 0.10),
-    # Listino a pagamento di Google al 23/09/2026, per prompt sotto i 200k
-    # token: sopra, Pro raddoppia l'ingresso e alza l'uscita a 18.
-    # Sul gateway Alibaba, listini letti il 24/09/2026. Plus e' scontato del
-    # 20%; Max costa piu' di Sonnet in ingresso e meno in uscita; DeepSeek-Pro
-    # sta in mezzo ma rilegge la cache a un dodicesimo invece che a un quinto.
-    "qwen3.7-plus": (0.32, 1.28, 0.064 / 0.32),
-    "qwen3.7-max": (2.5, 7.5, 0.5 / 2.5),
-    "qwen3.8-max": (2.0, 6.0, 0.25 / 2.0),
-    "qwen3.8-max-0902": (2.0, 6.0, 0.25 / 2.0),
-    "deepseek-v4-pro": (2.4, 4.8, 0.2 / 2.4),
-    "deepseek-v4-pro-0813": (2.4, 4.8, 0.2 / 2.4),
-    # Flash: sedici volte meno di Sonnet in uscita, e la cache a un decimo
-    # come Anthropic. Il listino e' quello di punta; fra le 22 e le 8 (UTC+8,
-    # cioe' fra le 16 e le 2 da noi) Alibaba applica uno sconto che non
-    # pubblica, quindi il conto mostrato puo' risultare piu' alto del vero.
-    "deepseek-v4.1-flash": (0.15, 0.6, 0.015 / 0.15),
-    # Lo snapshot del 17/10 non ha una voce di listino sua: finche' Alibaba
-    # non la pubblica tengo i prezzi del flash non datato, come per
-    # qwen3.8-max-0902 e deepseek-v4-pro-0813. La riga serve comunque:
-    # senza, PREZZI.get() ricade sul default (5,0 / 25,0) e il conto
-    # mostrato all'utente sarebbe trentatre volte il vero.
     "deepseek-v4.1-flash-1017": (0.15, 0.6, 0.015 / 0.15),
-    # I flash 3.6/3.7/3.8 stanno in promozione fino al 31/12/2026: da gennaio
-    # raddoppiano, a (1.5, 7.5).
-    "gemini-3.8-flash": (0.75, 3.75, 0.10),
-    "gemini-3.7-flash": (0.75, 3.75, 0.10),
-    "gemini-3.6-flash": (0.75, 3.75, 0.10),
-    "gemini-3.5-flash": (1.5, 9.0, 0.15 / 1.5),
-    "gemini-3.1-pro-preview": (2.0, 12.0, 0.2 / 2.0),
-    "gemini-2.5-flash": (0.3, 2.5, 0.03 / 0.3),
-    "gemini-2.5-pro": (1.25, 10.0, 0.125 / 1.25),
 }
+
+# Il modello deve avere un prezzo noto, e questa e' anche la porta che tiene
+# fuori gli altri modelli. Due ragioni, entrambe misurate:
+#
+# - PREZZI.get() ha un default di (5,0 / 25,0). Un modello senza voce non
+#   fallisce: mostra all'utente un conto trentatre volte il vero e gli brucia
+#   il plafond in TABELLA_CONSUMI alla stessa velocita', in silenzio.
+# - Un nome di un altro fornitore arriverebbe comunque al gateway, che lo
+#   rifiuterebbe con un 400 a domanda fatta, cioe' addosso a chi ha chiesto.
+#
+# Meglio non partire affatto, e dirlo.
+if MODELLO not in PREZZI:
+    raise SystemExit(
+        f"MODELLO={MODELLO!r} non e' ammesso: si usa soltanto {MODELLO_UNICO}. "
+        f"Per uno snapshot nuovo dello stesso modello, aggiungere prima la sua "
+        f"voce in PREZZI (src/agente/agente.py).")
 
 ISTRUZIONI = """Sei un assistente esperto della normativa della Repubblica di San Marino.
 Rispondi solo con cio' che leggi nel grafo della normativa, tramite gli strumenti.
@@ -636,14 +599,12 @@ class ChiudiDopoTroppiGiri(AgentMiddleware):
     puo' piu' chiamare strumenti, e le istruzioni chiedono di rispondere con
     quello che c'e'. Il conto riparte a ogni domanda.
 
-    Come lo si impedisce dipende dal fornitore. Su DeepSeek, misurato il 02/10
-    sul gateway, non bastano ne' `tool_choice` "none" ne' togliere gli
-    strumenti dalla richiesta: li ricava dalla cronologia e li chiama lo stesso
-    (quattro chiamate e nessun testo, due prove su due). Smette solo con un
-    messaggio esplicito in coda (SPINTA_FINALE): risposta completa, due prove
-    su due. Il messaggio vale per quella chiamata e non entra nella
-    conversazione salvata. Anthropic rispetta `tool_choice`, e anzi senza gli
-    strumenti rifiuta una cronologia che ne contiene: li' si tengono.
+    Su DeepSeek, misurato il 02/10 sul gateway, non bastano ne' `tool_choice`
+    "none" ne' togliere gli strumenti dalla richiesta: li ricava dalla
+    cronologia e li chiama lo stesso (quattro chiamate e nessun testo, due
+    prove su due). Smette solo con un messaggio esplicito in coda
+    (SPINTA_FINALE): risposta completa, due prove su due. Il messaggio vale per
+    quella chiamata e non entra nella conversazione salvata.
     """
 
     def __init__(self, giri: int = GIRI_PRIMA_DI_CHIUDERE):
@@ -663,10 +624,6 @@ class ChiudiDopoTroppiGiri(AgentMiddleware):
             nuovo = SystemMessage(content=[*contenuto, {"type": "text", "text": CHIUSURA.strip()}])
         else:
             nuovo = SystemMessage(content=str(contenuto) + CHIUSURA)
-        if "anthropic" in type(request.model).__name__.lower():
-            # La forma a dizionario: una stringa diversa da "auto" e "any"
-            # langchain-anthropic la prenderebbe per il nome di uno strumento.
-            return handler(request.override(tool_choice={"type": "none"}, system_message=nuovo))
         return handler(request.override(tools=[], tool_choice=None, system_message=nuovo,
                                         messages=[*messaggi, HumanMessage(SPINTA_FINALE)]))
 
@@ -714,67 +671,41 @@ def agente(nome=None):
     nome = nome or MODELLO
     if nome not in _agenti:
         _memoria = _memoria or _checkpointer()
-        # La temperatura si manda solo dove il modello la accetta: su Sonnet 5
-        # e Opus 5 il parametro e' deprecato e l'API rifiuta la richiesta con
-        # un 400. Il campionamento la' lo governa il modello, non noi.
-        if fornitore_di(nome) == "google":
-            # L'import sta qui dentro e non in cima al file: il container di
-            # produzione non si porta langchain-google-genai finche' gira su
-            # Anthropic. Il tetto sull'uscita la' si chiama max_output_tokens.
-            #
-            # Dal 3.5 in poi il campionamento e' fisso e la temperatura viene
-            # ignorata: la libreria lo dice con un warning a ogni chiamata, che
-            # su una domanda sola sono dieci righe di rumore nei log. Gliela si
-            # manda solo dove viene ascoltata - e dove non lo e', la risposta
-            # alla stessa domanda puo' cambiare, cosa che su Sonnet non accade.
-            from langchain_google_genai import ChatGoogleGenerativeAI
-            parametri = {"model": nome, "max_output_tokens": 16000,
-                         "google_api_key": os.environ["GEMINI_API_KEY"]}
-            if ASCOLTANO_TEMPERATURA.match(nome):
-                parametri["temperature"] = TEMPERATURA
-            modello = ChatGoogleGenerativeAI(**parametri)
-        elif fornitore_di(nome) == "alibaba":
-            # Gateway OpenAI-compatibile: ci si parla con ChatOpenAI cambiando
-            # base_url, non serve un pacchetto dedicato. La temperatura la'
-            # arriva e viene rispettata, quindi gliela si manda sempre.
-            #
-            # La chiave: QWEN_API_KEY, o DASHSCOPE_API_KEY come la chiama la
-            # documentazione di Model Studio.
-            # Il tetto sull'uscita passa da extra_body e non da max_tokens,
-            # perche' langchain-openai traduce max_tokens nel campo nuovo di
-            # OpenAI, `max_completion_tokens`, e sul gateway di Alibaba i due
-            # campi NON sono sinonimi. Misurato il 24/09 chiedendo venti citta'
-            # con tetto 40:
-            #   max_tokens=40            -> 977 token, di cui 933 di pensiero,
-            #                               e la risposta visibile c'e'.
-            #   max_completion_tokens=40 -> 40 token, tutti di pensiero,
-            #                               e la risposta visibile e' VUOTA.
-            # Qwen3.7 ragiona prima di scrivere: col campo nuovo il tetto conta
-            # anche il pensiero, e un tetto stretto restituisce il nulla. Con
-            # `max_tokens` il tetto vale sulla risposta, che e' cio' che
-            # vogliamo limitare.
-            #
-            # Si parla in streaming anche quando nessuno lo legge: e' il primo
-            # frammento a dire che la coda del gateway e' finita, e il doppione
-            # (agente/doppione.py) decide su quello. `stream_usage` riporta i
-            # token nell'ultimo frammento, senza il quale il conto andrebbe a
-            # zero.
-            from .doppione import ChatConDoppione
-            chiave = os.environ.get("QWEN_API_KEY") or os.environ["DASHSCOPE_API_KEY"]
-            spento = RAGIONAMENTO in PENSIERO_SPENTO
-            corpo = {"max_tokens": 16000, **({"enable_thinking": False} if spento else {})}
-            modello = ChatConDoppione(model=nome, temperature=TEMPERATURA,
-                                      base_url=QWEN_BASE, api_key=chiave,
-                                      streaming=True, stream_usage=True,
-                                      ritardo_doppione=RITARDO_DOPPIONE,
-                                      extra_body=corpo,
-                                      **({} if spento else {"reasoning_effort": RAGIONAMENTO}))
-        else:
-            parametri = {"model": nome, "max_tokens": 16000,
-                         "api_key": os.environ["ANTHROPIC_API_KEY"]}
-            if nome in ACCETTANO_TEMPERATURA:
-                parametri["temperature"] = TEMPERATURA
-            modello = ChatAnthropic(**parametri)
+        # Gateway OpenAI-compatibile: ci si parla con ChatOpenAI cambiando
+        # base_url, non serve un pacchetto dedicato. La temperatura la'
+        # arriva e viene rispettata, quindi gliela si manda sempre.
+        #
+        # La chiave: QWEN_API_KEY, o DASHSCOPE_API_KEY come la chiama la
+        # documentazione di Model Studio.
+        # Il tetto sull'uscita passa da extra_body e non da max_tokens,
+        # perche' langchain-openai traduce max_tokens nel campo nuovo di
+        # OpenAI, `max_completion_tokens`, e sul gateway di Alibaba i due
+        # campi NON sono sinonimi. Misurato il 24/09 chiedendo venti citta'
+        # con tetto 40:
+        #   max_tokens=40            -> 977 token, di cui 933 di pensiero,
+        #                               e la risposta visibile c'e'.
+        #   max_completion_tokens=40 -> 40 token, tutti di pensiero,
+        #                               e la risposta visibile e' VUOTA.
+        # Qwen3.7 ragiona prima di scrivere: col campo nuovo il tetto conta
+        # anche il pensiero, e un tetto stretto restituisce il nulla. Con
+        # `max_tokens` il tetto vale sulla risposta, che e' cio' che
+        # vogliamo limitare.
+        #
+        # Si parla in streaming anche quando nessuno lo legge: e' il primo
+        # frammento a dire che la coda del gateway e' finita, e il doppione
+        # (agente/doppione.py) decide su quello. `stream_usage` riporta i
+        # token nell'ultimo frammento, senza il quale il conto andrebbe a
+        # zero.
+        from .doppione import ChatConDoppione
+        chiave = os.environ.get("QWEN_API_KEY") or os.environ["DASHSCOPE_API_KEY"]
+        spento = RAGIONAMENTO in PENSIERO_SPENTO
+        corpo = {"max_tokens": 16000, **({"enable_thinking": False} if spento else {})}
+        modello = ChatConDoppione(model=nome, temperature=TEMPERATURA,
+                                  base_url=QWEN_BASE, api_key=chiave,
+                                  streaming=True, stream_usage=True,
+                                  ritardo_doppione=RITARDO_DOPPIONE,
+                                  extra_body=corpo,
+                                  **({} if spento else {"reasoning_effort": RAGIONAMENTO}))
 
         # --- Prompt caching ---
         #
@@ -800,19 +731,13 @@ def agente(nome=None):
         # che lo precede nella richiesta - gli schemi degli strumenti stanno
         # prima del system - quindi un solo punto di rottura copre l'intero
         # prefisso.
-        if fornitore_di(nome) == "anthropic":
-            istruzioni = SystemMessage(content=[{
-                "type": "text",
-                "text": ISTRUZIONI,
-                "cache_control": {"type": "ephemeral"},
-            }])
-        else:
-            # Fuori da Anthropic la cache non si marca: su Gemini e su Qwen e'
-            # implicita, la decide il fornitore quando riconosce un prefisso
-            # gia' visto, e `cache_control` qui sarebbe un blocco di contenuto
-            # sconosciuto. In cambio non la governiamo: misurato su Gemini, il
-            # prefisso si ripaga quasi intero a ogni giro.
-            istruzioni = SystemMessage(content=ISTRUZIONI)
+        # Sul gateway la cache non si marca: e' implicita, la decide il
+        # fornitore quando riconosce un prefisso gia' visto, e `cache_control`
+        # qui sarebbe un blocco di contenuto sconosciuto. In cambio non la
+        # governiamo. Il marcatore esplicito serviva solo ad Anthropic, e con
+        # quel ramo e' andato via: quanto segue sul punto di rottura in coda
+        # alla richiesta resta come storia di come ci si era arrivati.
+        istruzioni = SystemMessage(content=ISTRUZIONI)
 
         # Il marcatore sul system copre solo il prefisso fisso. Il resto - la
         # cronologia, che a ogni giro del ciclo si rispedisce intera con i
@@ -838,13 +763,8 @@ def agente(nome=None):
             tools=STRUMENTI,
             system_prompt=istruzioni,
             checkpointer=_memoria,
-            # La potatura fra le domande vale per tutti i fornitori; il
-            # middleware della cache no, e' Anthropic e basta.
-            middleware=([RiparaChiamateOrfane(), PotaturaFraDomande(), ChiudiDopoTroppiGiri(),
-                         AnthropicPromptCachingMiddleware(ttl="5m")]
-                        if fornitore_di(nome) == "anthropic"
-                        else [RiparaChiamateOrfane(), PotaturaFraDomande(),
-                              ChiudiDopoTroppiGiri()]),
+            middleware=[RiparaChiamateOrfane(), PotaturaFraDomande(),
+                        ChiudiDopoTroppiGiri()],
         )
     return _agenti[nome]
 
@@ -1601,7 +1521,7 @@ def rispondi(domanda, conversazione=None):
     """
     conversazione = conversazione or nuova_conversazione()
     config = {"configurable": {"thread_id": conversazione},
-              "recursion_limit": MAX_GIRI * PASSI_PER_CHIAMATA[FORNITORE]}
+              "recursion_limit": MAX_GIRI * PASSI_PER_CHIAMATA}
 
     fonti_raccolte, viste = [], set()
     # Le fonti dei turni precedenti: una domanda di seguito puo' rispondere
@@ -1832,7 +1752,7 @@ def rispondi(domanda, conversazione=None):
     costo = 0.0
     for nome, c in conti.items():
         prezzo_in, prezzo_out, letto = PREZZI.get(
-            nome, (5.0, 25.0, FATTORE_CACHE[fornitore_di(nome)]))
+            nome, (5.0, 25.0, FATTORE_CACHE))
         pieni = c["dentro"] - c["letti"] - c["scritti"] - c["scritti_ora"]
         # Scrivere in cache costa 1,25 volte con la scadenza a 5 minuti e 2
         # volte con quella a un'ora: sono voci che solo Anthropic riporta, e

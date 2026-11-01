@@ -7,11 +7,10 @@
 
 langchain>=1.0
 langchain-neo4j
-langchain-anthropic
-# Il client dei modelli sul gateway compatibile OpenAI: DeepSeek, Qwen, Kimi,
-# GLM. src/agente/agente.py lo importa solo quando serve, quindi finche' la
-# produzione usava Claude la sua assenza non si vedeva: il 26/09, passati a
-# DeepSeek, ogni domanda finiva in ModuleNotFoundError.
+# Il client del modello sul gateway compatibile OpenAI. E' l'unica strada
+# verso il modello da quando (01/11/2026) gli altri fornitori sono usciti dal
+# codice; prima era un import pigro, e il 26/09, passati al gateway, ogni
+# domanda finiva in ModuleNotFoundError perche' il pacchetto non c'era.
 langchain-openai
 langchain-voyageai
 neo4j

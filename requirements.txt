@@ -1,5 +1,13 @@
 langchain>=1.0
 langchain-neo4j
+# NON e' una dipendenza dell'agente: dall'01/11/2026 l'agente usa un modello
+# solo, sul gateway, e langchain-anthropic e' uscito dal suo codice e
+# dall'immagine di produzione (requirements-servizio.txt). Resta qui perche'
+# lo importano ancora gli strumenti di misura offline - esegui_benchmark.py,
+# genera_benchmark.py, verifica_benchmark.py, prova_modello.py,
+# prova_orfane.py - e src/variante_cypher_qa.py, sperimentale e mai importato.
+# Vanno decisi a parte: un giudice di benchmark che sia lo stesso modello
+# giudicato non misura piu' niente.
 langchain-anthropic
 langchain-voyageai
 neo4j

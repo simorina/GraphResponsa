@@ -24,8 +24,10 @@ os.environ["TABELLA_SCRITTURE"] = ""
 os.environ.setdefault("MODELLO", "deepseek-v4.1-flash-1017")
 # In produzione la catena e' vuota per scelta (vedi RISERVE in agente.py).
 # Il meccanismo c'e' ancora e va provato, quindi qui la si imposta a mano:
-# senza, riserve[0] piu' sotto non esisterebbe.
-os.environ.setdefault("MODELLO_RISERVA", "deepseek-v4-pro-0813,qwen3.8-max")
+# senza, riserve[0] piu' sotto non esisterebbe. I nomi sono finti di proposito:
+# scorri() sostituisce agente() con Finto, quindi qui sono solo etichette, e
+# mettere nomi di modelli veri suggerirebbe che si possano usare.
+os.environ.setdefault("MODELLO_RISERVA", "riserva-finta-1,riserva-finta-2")
 
 from src.agente import agente as A  # noqa: E402
 

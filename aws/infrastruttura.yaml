@@ -107,9 +107,11 @@ Parameters:
     Type: String
     Default: deepseek-v4.1-flash-1017
     Description: >-
-      Il modello dell'agente (src/agente/agente.py). I modelli qwen, deepseek,
-      kimi e glm passano dal gateway e vogliono QWEN_API_KEY nel segreto
-      ${NomeProgetto}/produzione; claude-* vuole ANTHROPIC_API_KEY.
+      Il modello dell'agente (src/agente/agente.py). Passa dal gateway
+      compatibile OpenAI e vuole QWEN_API_KEY nel segreto
+      ${NomeProgetto}/produzione. E' l'unico modello ammesso: l'agente non
+      parte se il nome non ha una voce in PREZZI, quindi per cambiarlo si
+      aggiunge prima quella voce.
 
 Resources:
 
