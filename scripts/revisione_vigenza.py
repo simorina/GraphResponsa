@@ -59,11 +59,27 @@ REGISTRO = RADICE / "data" / "revisione-vigenza.jsonl"
 # niente, si decide solo se un atto MERITA di essere guardato. Un candidato in
 # piu' costa una riga nel registro; uno in meno e' una norma che resta viva per
 # sbaglio.
+# Il giro completo sugli 11.156 atti ha misurato dove la rete larga sbagliava,
+# e la correzione e' qui. "revocat", "revoca" e "annullat" sono stati togliere:
+# in italiano giuridico colpiscono quasi sempre ATTI AMMINISTRATIVI, non norme -
+# la revoca di un'abilitazione (L-24-1986), di un'interdizione (L-0-1911), di un
+# atto di fondazione (L-68-1990), l'annullamento di una sentenza (D-0-1999). Su
+# sei Leggi segnalate e rilette a mano erano rumore sei volte su sei, e
+# tenendoli i candidati passavano da 575 a 1.296.
 VERBI = re.compile(
-    r"abrog|soppress|revocat|revoca\s|annullat"
+    r"abrogat[oaie]\b|abroga\b|abrogano\b|soppress[oaie]\b"
     r"|cessa(?:no)?\s+di\s+avere\s+(?:efficacia|vigore|applicazione)"
     r"|perd(?:e|ono)\s+efficacia|privo\s+di\s+efficacia"
     r"|non\s+ha\s+piu['’]?\s+vigore|cessano\s+di\s+applicarsi",
+    re.I)
+
+# Le forme STORICHE: l'atto RACCONTA un'abrogazione disposta da altri, non la
+# dispone. In L-18-1920: "Decreto 5 Luglio 1906, il quale venne abrogato dallo
+# art. 37 della Legge Elettorale 6 Maggio 1909". La citazione accanto c'e', il
+# bersaglio e' nominato, e non c'e' niente da marcare su questo atto.
+STORICA = re.compile(
+    r"(?:venne|vennero|fu|furono|era|erano|sono\s+stat[ie]|e['’]\s+stat[oa]"
+    r"|gia['’])\s+(?:stat[oaie]\s+)?abrogat",
     re.I)
 
 # Il verbo da solo non basta, e il primo giro l'ha dimostrato subito: in
@@ -95,11 +111,14 @@ CITAZIONE = re.compile(
 # marcabili perche' non nominano nessuno. Il prompt dell'agente le tratta gia'
 # a parte ("la norma anteriore vale solo in quanto compatibile"), e qui vanno
 # contate separatamente: confonderle coi bersagli mancati gonfierebbe il buco.
+# La forma "tutte le disposizioni contrarie o incompatibili" mancava, e L-12-1962
+# finiva percio' fra i bersagli nominati: la clausola e' generale, il bersaglio
+# non esiste, e contarla come buco gonfia il conto.
 GENERALE = re.compile(
     r"ogni\s+(?:altra\s+)?(?:precedente\s+)?(?:disposizion|norm)"
-    r"|(?:norme|disposizioni)\s+in\s+contrasto"
-    r"|quanto\s+in\s+contrasto|tacitamente\s+abrogat"
-    r"|in\s+quanto\s+(?:evidentemente\s+)?incompatibil",
+    r"|tutt[ei]\s+(?:le\s+)?(?:disposizion|norm)"
+    r"|(?:norme|disposizioni)\s+(?:in\s+contrasto|contrarie)"
+    r"|quanto\s+in\s+contrasto|tacitamente\s+abrogat|incompatibil",
     re.I)
 FINESTRA = 160
 
@@ -116,6 +135,8 @@ def classifica_clausole(testo):
         intorno = testo[max(0, m.start() - FINESTRA):m.end() + FINESTRA]
         if GENERALE.search(intorno):
             generali.append(m.group(0))
+        elif STORICA.search(intorno):
+            continue                      # racconta, non dispone
         elif CITAZIONE.search(intorno):
             con_bersaglio.append(m.group(0))
     return con_bersaglio, generali
