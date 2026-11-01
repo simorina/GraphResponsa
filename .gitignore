@@ -24,3 +24,5 @@ data/diag_*
 data/riclassifica_*
 data/misura_*
 data/campione_parsed_*
+# Il registro della revisione della vigenza: 11k righe, si rigenera
+data/revisione-vigenza.jsonl
