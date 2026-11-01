@@ -133,12 +133,20 @@ def classifica_clausole(testo):
     con_bersaglio, generali = [], []
     for m in VERBI.finditer(testo):
         intorno = testo[max(0, m.start() - FINESTRA):m.end() + FINESTRA]
-        if GENERALE.search(intorno):
-            generali.append(m.group(0))
-        elif STORICA.search(intorno):
+        if STORICA.search(intorno):
             continue                      # racconta, non dispone
-        elif CITAZIONE.search(intorno):
+        # L'ordine di questi due controlli non e' indifferente, e averlo messo
+        # al contrario e' costato 44 falsi allarmi e un numero sottostimato.
+        # Una clausola fa spesso ENTRAMBE le cose nella stessa frase:
+        #   "E' abrogato il Regolamento 18 maggio 2016 n.9 nonche' ogni altra
+        #    norma in contrasto con la presente legge"   (L-167-2022)
+        # Cercando prima la formula generale, il bersaglio nominato finiva nel
+        # mucchio sbagliato e sembrava che il grafo avesse marcato senza
+        # clausola. Il bersaglio nominato viene prima: e' quello che si marca.
+        if CITAZIONE.search(intorno):
             con_bersaglio.append(m.group(0))
+        elif GENERALE.search(intorno):
+            generali.append(m.group(0))
     return con_bersaglio, generali
 
 
