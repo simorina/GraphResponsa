@@ -102,22 +102,23 @@ RITARDO_DOPPIONE = float(os.environ.get("RITARDO_DOPPIONE", "3"))
 # a 11, e ognuna pagava l'attesa del gateway.
 GIRI_PRIMA_DI_CHIUDERE = int(os.environ.get("GIRI_PRIMA_DI_CHIUDERE", "8"))
 # A chi passare quando il gateway rifiuta il contenuto, in ordine. Serve solo
-# partendo dal gateway, perche' e' li' che vive quel filtro; si spegne mettendo
-# MODELLO_RISERVA vuoto nell'ambiente, o si cambia con una lista separata da
-# virgole.
+# partendo dal gateway, perche' e' li' che vive quel filtro.
 #
-# Tre modelli via via piu' grossi, tutti sul gateway. Va saputo che questo NON
-# mette al riparo del tutto: il 24/09 il filtro ha respinto anche
-# deepseek-v4-pro-0813, sulla stessa domanda a cui aveva risposto poco prima,
-# quindi non e' il difetto di un modello ma un comportamento intermittente
-# della piattaforma, e un episodio puo' prendere tutti e tre gli anelli. Il
-# riparo vero e' un fornitore diverso in coda: basta
-# MODELLO_RISERVA="deepseek-v4-pro-0813,qwen3.8-max,claude-sonnet-5", e Sonnet
-# si paga solo nei rari casi in cui i primi due sono caduti.
-RISERVE = [n.strip() for n in os.environ.get(
-    "MODELLO_RISERVA",
-    "deepseek-v4-pro-0813,qwen3.8-max" if FORNITORE == "alibaba" else ""
-).split(",") if n.strip() and n.strip() != MODELLO]
+# Vuota per scelta, dal 01/11/2026: si usa soltanto il modello di MODELLO, e
+# nessun altro modello viene interrogato, nemmeno come ripiego. Prima qui
+# c'erano deepseek-v4-pro-0813 e qwen3.8-max.
+#
+# Il prezzo va detto, perche' lo paga chi chiede: il filtro del gateway
+# respinge a intermittenza domande legittime - il 24/09 ha respinto "quali
+# incentivi sono previsti per i giovani imprenditori" due volte di fila e
+# l'ha lasciata passare alla terza - e senza nessuno in coda quell'episodio
+# arriva all'utente come un errore invece che come una risposta.
+#
+# Il meccanismo resta, spento: si riaccende con MODELLO_RISERVA="nome,nome"
+# nell'ambiente, e scripts/prova_riserva.py continua a provarlo impostandosi
+# la catena da se'.
+RISERVE = [n.strip() for n in os.environ.get("MODELLO_RISERVA", "").split(",")
+           if n.strip() and n.strip() != MODELLO]
 # ChatAnthropic non manda la temperatura se non gliela si da', e l'API allora
 # usa la propria: 1.0, cioe' il massimo campionamento casuale. Su un assistente
 # giuridico e' la scelta peggiore possibile - la stessa domanda deve dare la

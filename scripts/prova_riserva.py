@@ -22,6 +22,10 @@ sys.path[:0] = [str(RADICE), str(RADICE / "src")]
 os.environ["TABELLA_CHECKPOINT"] = ""
 os.environ["TABELLA_SCRITTURE"] = ""
 os.environ.setdefault("MODELLO", "deepseek-v4.1-flash-1017")
+# In produzione la catena e' vuota per scelta (vedi RISERVE in agente.py).
+# Il meccanismo c'e' ancora e va provato, quindi qui la si imposta a mano:
+# senza, riserve[0] piu' sotto non esisterebbe.
+os.environ.setdefault("MODELLO_RISERVA", "deepseek-v4-pro-0813,qwen3.8-max")
 
 from src.agente import agente as A  # noqa: E402
 
