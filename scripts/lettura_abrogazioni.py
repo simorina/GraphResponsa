@@ -129,7 +129,27 @@ REGOLE, e sono quelle che contano:
 
 
 _lucchetto = threading.Lock()
-_fatti = {"ok": 0, "vuoti": 0, "errori": 0, "clausole": 0}
+_fatti = {"ok": 0, "vuoti": 0, "errori": 0, "clausole": 0,
+          "dentro": 0, "fuori": 0, "fermato": False}
+
+# Il listino sta in agente.PREZZI, che e' la fonte unica: duplicarlo qui
+# significherebbe che un domani il conto mostrato all'utente e quello di questo
+# lavoro divergono senza che nessuno se ne accorga.
+def prezzi():
+    nome = os.environ.get("MODELLO", "deepseek-v4.1-flash-1017")
+    try:
+        from agente.agente import PREZZI
+        return PREZZI[nome][:2]
+    except Exception:
+        return (0.15, 0.6)      # flash, listino del 24/09/2026
+
+
+def spesa(dentro, fuori):
+    pin, pout = PREZZO
+    return dentro / 1e6 * pin + fuori / 1e6 * pout
+
+
+PREZZO = (0.15, 0.6)            # sovrascritto in main() dal listino vero
 
 
 def testo_pdf(percorso):
@@ -190,6 +210,7 @@ def leggi_atto(llm, id_atto):
 
     parti = pezzi(testo)
     clausole, errori = [], []
+    dentro = fuori = 0
     for n, parte in enumerate(parti, 1):
         intestazione = (f"Atto {id_atto}"
                         + (f", pezzo {n} di {len(parti)}" if len(parti) > 1 else "")
@@ -197,6 +218,9 @@ def leggi_atto(llm, id_atto):
         for tentativo in range(1, TENTATIVI + 1):
             try:
                 r = llm.invoke([("system", ISTRUZIONI), ("human", intestazione + parte)])
+                u = getattr(r, "usage_metadata", None) or {}
+                dentro += u.get("input_tokens", 0) or 0
+                fuori += u.get("output_tokens", 0) or 0
                 clausole += (json_dalla_risposta(r.content).get("clausole") or [])
                 break
             except Exception as e:
@@ -211,12 +235,13 @@ def leggi_atto(llm, id_atto):
                     continue
                 else:
                     continue
-    fuori = {"id": id_atto, "lettoIl": datetime.date.today().isoformat(),
+    esito = {"id": id_atto, "lettoIl": datetime.date.today().isoformat(),
              "caratteri": len(" ".join(testo.split())), "pezzi": len(parti),
+             "tokenDentro": dentro, "tokenFuori": fuori,
              "clausole": clausole}
     if errori:
-        fuori["errori"] = errori
-    return fuori
+        esito["errori"] = errori
+    return esito
 
 
 def letti():
@@ -243,6 +268,11 @@ def main():
                    help="richieste in parallelo. La coda del gateway va da 2,6 a 27 "
                         "secondi, quindi in serie un giro intero sarebbe trenta ore")
     p.add_argument("--rivedi", action="store_true")
+    p.add_argument("--tetto-dollari", type=float, default=12.0,
+                   help="spesa massima, ricominciando dal conto gia' speso secondo il "
+                        "registro. Il credito e' in euro e qui si conta in dollari: "
+                        "trattare 13 euro come 12 dollari tiene il margine dalla parte "
+                        "giusta, perche' l'euro non vale meno del dollaro")
     a = p.parse_args()
 
     if a.rivedi and REGISTRO.exists():
@@ -263,16 +293,38 @@ def main():
     if not coda:
         print("niente da leggere.")
         return
-    print(f"modello: {os.environ.get('MODELLO', 'deepseek-v4.1-flash-1017')}\n")
+    global PREZZO
+    PREZZO = prezzi()
+    speso_prima = 0.0
+    if REGISTRO.exists():
+        with REGISTRO.open(encoding="utf-8") as f:
+            for riga in f:
+                try:
+                    d = json.loads(riga)
+                except Exception:
+                    continue
+                speso_prima += spesa(d.get("tokenDentro", 0) or 0,
+                                     d.get("tokenFuori", 0) or 0)
+    print(f"modello: {os.environ.get('MODELLO', 'deepseek-v4.1-flash-1017')}   "
+          f"listino: ${PREZZO[0]}/${PREZZO[1]} per milione")
+    print(f"gia' speso secondo il registro: ${speso_prima:.2f}   "
+          f"tetto: ${a.tetto_dollari:.2f}\n")
 
     llm = modello()
     reg = REGISTRO.open("a", encoding="utf-8")
 
     def lavora(id_atto):
+        # Il tetto non e' un ornamento: il credito e' finito e un giro intero
+        # ci sta dentro per stima, non per certezza. Chi arriva dopo che e'
+        # stato toccato non parte, e il registro resta riprendibile.
+        if _fatti["fermato"]:
+            return
         esito = leggi_atto(llm, id_atto)
         with _lucchetto:
             reg.write(json.dumps(esito, ensure_ascii=False) + "\n")
             reg.flush()
+            _fatti["dentro"] += esito.get("tokenDentro", 0) or 0
+            _fatti["fuori"] += esito.get("tokenFuori", 0) or 0
             if esito.get("errore") or esito.get("errori"):
                 _fatti["errori"] += 1
             elif esito.get("clausole"):
@@ -281,10 +333,15 @@ def main():
             else:
                 _fatti["vuoti"] += 1
             n = _fatti["ok"] + _fatti["vuoti"] + _fatti["errori"]
+            costo = speso_prima + spesa(_fatti["dentro"], _fatti["fuori"])
+            if costo >= a.tetto_dollari and not _fatti["fermato"]:
+                _fatti["fermato"] = True
+                print(f"\n  TETTO RAGGIUNTO: ${costo:.2f} su ${a.tetto_dollari:.2f}. "
+                      f"Mi fermo; il registro riprende da qui.\n")
             if n % 10 == 0 or n == len(coda):
                 print(f"  {n:>6}/{len(coda)}   con clausole {_fatti['ok']}   "
                       f"senza {_fatti['vuoti']}   errori {_fatti['errori']}   "
-                      f"clausole trovate {_fatti['clausole']}")
+                      f"clausole {_fatti['clausole']}   spesa ${costo:.2f}")
 
     try:
         with ThreadPoolExecutor(max_workers=a.operai) as pool:
@@ -292,11 +349,20 @@ def main():
     finally:
         reg.close()
 
-    print(f"\n  LETTI: {len(coda)}")
+    letti_ora = _fatti["ok"] + _fatti["vuoti"] + _fatti["errori"]
+    print(f"\n  LETTI IN QUESTO GIRO: {letti_ora}" + ("  (fermato dal tetto)" if _fatti["fermato"] else ""))
     print(f"  con clausole: {_fatti['ok']}   senza: {_fatti['vuoti']}   errori: {_fatti['errori']}")
-    print(f"  clausole trovate in tutto: {_fatti['clausole']}")
+    print(f"  clausole trovate: {_fatti['clausole']}")
+    costo = speso_prima + spesa(_fatti["dentro"], _fatti["fuori"])
+    print(f"  token: {_fatti['dentro']:,} dentro, {_fatti['fuori']:,} fuori")
+    print(f"  spesa di questo giro: ${spesa(_fatti['dentro'], _fatti['fuori']):.2f}   "
+          f"totale dal registro: ${costo:.2f}")
+    restano = len(tutti) - len(letti())
+    if letti_ora and restano:
+        per_atto = spesa(_fatti["dentro"], _fatti["fuori"]) / letti_ora
+        print(f"  a questo ritmo, i {restano} che restano costano ~${per_atto * restano:.2f}")
     print(f"\n  registro: {REGISTRO}")
-    print(f"  restano da leggere: {len(tutti) - len(letti())}")
+    print(f"  restano da leggere: {restano}")
     print("\n  Nulla scritto nel grafo: sono proposte, da diffare e rileggere.")
 
 
