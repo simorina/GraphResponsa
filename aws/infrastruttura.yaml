@@ -105,7 +105,7 @@ Parameters:
 
   Modello:
     Type: String
-    Default: deepseek-v4.1-flash
+    Default: deepseek-v4.1-flash-1017
     Description: >-
       Il modello dell'agente (src/agente/agente.py). I modelli qwen, deepseek,
       kimi e glm passano dal gateway e vogliono QWEN_API_KEY nel segreto

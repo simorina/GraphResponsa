@@ -21,7 +21,7 @@ from langchain_openai import ChatOpenAI  # noqa: E402
 
 from src.agente.agente import CHIUSURA, SPINTA_FINALE, ChiudiDopoTroppiGiri  # noqa: E402
 
-GATEWAY = ChatOpenAI(model="deepseek-v4.1-flash", api_key="x", base_url="http://localhost:9")
+GATEWAY = ChatOpenAI(model="deepseek-v4.1-flash-1017", api_key="x", base_url="http://localhost:9")
 CLAUDE = ChatAnthropic(model="claude-sonnet-5", api_key="x")
 STRUMENTO = {"type": "function", "function": {"name": "cerca_testo", "parameters": {"type": "object"}}}
 

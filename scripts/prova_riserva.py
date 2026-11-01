@@ -21,7 +21,7 @@ RADICE = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(RADICE), str(RADICE / "src")]
 os.environ["TABELLA_CHECKPOINT"] = ""
 os.environ["TABELLA_SCRITTURE"] = ""
-os.environ.setdefault("MODELLO", "deepseek-v4.1-flash")
+os.environ.setdefault("MODELLO", "deepseek-v4.1-flash-1017")
 
 from src.agente import agente as A  # noqa: E402
 

@@ -209,6 +209,12 @@ PREZZI = {
     # cioe' fra le 16 e le 2 da noi) Alibaba applica uno sconto che non
     # pubblica, quindi il conto mostrato puo' risultare piu' alto del vero.
     "deepseek-v4.1-flash": (0.15, 0.6, 0.015 / 0.15),
+    # Lo snapshot del 17/10 non ha una voce di listino sua: finche' Alibaba
+    # non la pubblica tengo i prezzi del flash non datato, come per
+    # qwen3.8-max-0902 e deepseek-v4-pro-0813. La riga serve comunque:
+    # senza, PREZZI.get() ricade sul default (5,0 / 25,0) e il conto
+    # mostrato all'utente sarebbe trentatre volte il vero.
+    "deepseek-v4.1-flash-1017": (0.15, 0.6, 0.015 / 0.15),
     # I flash 3.6/3.7/3.8 stanno in promozione fino al 31/12/2026: da gennaio
     # raddoppiano, a (1.5, 7.5).
     "gemini-3.8-flash": (0.75, 3.75, 0.10),
