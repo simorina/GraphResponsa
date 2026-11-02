@@ -271,6 +271,7 @@ def _full_text(query, limite, dal_anno=None, al_anno=None, prefissi=None,
                coalesce(node.abrogatoDa, art.abrogatoDa) AS passoAbrogatoDa,
                [i IN range(0, size(coalesce(art.partiAbrogate, [])) - 1) | art.partiAbrogate[i] + ' (abrogata da ' + art.partiAbrogateDa[i] + ')']
                  + [i IN range(0, size(coalesce(norma.partiAbrogate, [])) - 1) | norma.partiAbrogate[i] + ' (abrogata da ' + norma.partiAbrogateDa[i] + ')'] AS partiAbrogate,
+               [(norma)<-[s:ABROGA_PROPOSTO]-(f:Norma) | CASE WHEN size(coalesce(s.fraseSecondaLettura, '')) > size(coalesce(s.citazione, '')) THEN s.fraseSecondaLettura ELSE s.citazione END + ' | segnalata da ' + f.id + coalesce(' | decorrenza: ' + s.decorrenza, '') + coalesce(' | salvo: ' + s.salvezza, '') + ' | lettura automatica in doppio passaggio, non verificata da un giurista'] AS abrogazioneSegnalata,
                score AS punteggio
         ORDER BY score DESC, norma.anno DESC LIMIT $ampio
     """, {"query": _lucene(query), "limite": limite, "ampio": limite * 3,
@@ -372,6 +373,7 @@ RETURN norma.id AS normaId, norma.titolo AS normaTitolo, norma.anno AS anno,
        coalesce(node.abrogatoDa, art.abrogatoDa) AS passoAbrogatoDa,
        [i IN range(0, size(coalesce(art.partiAbrogate, [])) - 1) | art.partiAbrogate[i] + ' (abrogata da ' + art.partiAbrogateDa[i] + ')']
          + [i IN range(0, size(coalesce(norma.partiAbrogate, [])) - 1) | norma.partiAbrogate[i] + ' (abrogata da ' + norma.partiAbrogateDa[i] + ')'] AS partiAbrogate,
+       [(norma)<-[s:ABROGA_PROPOSTO]-(f:Norma) | CASE WHEN size(coalesce(s.fraseSecondaLettura, '')) > size(coalesce(s.citazione, '')) THEN s.fraseSecondaLettura ELSE s.citazione END + ' | segnalata da ' + f.id + coalesce(' | decorrenza: ' + s.decorrenza, '') + coalesce(' | salvo: ' + s.salvezza, '') + ' | lettura automatica in doppio passaggio, non verificata da un giurista'] AS abrogazioneSegnalata,
        score AS punteggio
 ORDER BY score DESC
 """
@@ -401,7 +403,8 @@ RETURN norma.id AS normaId, norma.titolo AS normaTitolo, norma.anno AS anno,
        norma.abrogata AS abrogata, norma.abrogataDa AS abrogataDa,
        art.abrogato AS passoAbrogato, art.abrogatoDa AS passoAbrogatoDa,
        [i IN range(0, size(coalesce(art.partiAbrogate, [])) - 1) | art.partiAbrogate[i] + ' (abrogata da ' + art.partiAbrogateDa[i] + ')']
-         + [i IN range(0, size(coalesce(norma.partiAbrogate, [])) - 1) | norma.partiAbrogate[i] + ' (abrogata da ' + norma.partiAbrogateDa[i] + ')'] AS partiAbrogate
+         + [i IN range(0, size(coalesce(norma.partiAbrogate, [])) - 1) | norma.partiAbrogate[i] + ' (abrogata da ' + norma.partiAbrogateDa[i] + ')'] AS partiAbrogate,
+       [(norma)<-[s:ABROGA_PROPOSTO]-(f:Norma) | CASE WHEN size(coalesce(s.fraseSecondaLettura, '')) > size(coalesce(s.citazione, '')) THEN s.fraseSecondaLettura ELSE s.citazione END + ' | segnalata da ' + f.id + coalesce(' | decorrenza: ' + s.decorrenza, '') + coalesce(' | salvo: ' + s.salvezza, '') + ' | lettura automatica in doppio passaggio, non verificata da un giurista'] AS abrogazioneSegnalata
 ORDER BY score DESC
 """
 
@@ -438,6 +441,7 @@ RETURN norma.id AS normaId, norma.titolo AS normaTitolo, norma.anno AS anno,
        coalesce(node.abrogatoDa, art.abrogatoDa) AS passoAbrogatoDa,
        [i IN range(0, size(coalesce(art.partiAbrogate, [])) - 1) | art.partiAbrogate[i] + ' (abrogata da ' + art.partiAbrogateDa[i] + ')']
          + [i IN range(0, size(coalesce(norma.partiAbrogate, [])) - 1) | norma.partiAbrogate[i] + ' (abrogata da ' + norma.partiAbrogateDa[i] + ')'] AS partiAbrogate,
+       [(norma)<-[s:ABROGA_PROPOSTO]-(f:Norma) | CASE WHEN size(coalesce(s.fraseSecondaLettura, '')) > size(coalesce(s.citazione, '')) THEN s.fraseSecondaLettura ELSE s.citazione END + ' | segnalata da ' + f.id + coalesce(' | decorrenza: ' + s.decorrenza, '') + coalesce(' | salvo: ' + s.salvezza, '') + ' | lettura automatica in doppio passaggio, non verificata da un giurista'] AS abrogazioneSegnalata,
        score AS punteggio
 ORDER BY score DESC
 """
@@ -1785,6 +1789,7 @@ def leggi_articolo(norma_id: str, numero: str, comma: str | None = None,
                a.abrogato AS passoAbrogato, a.abrogatoDa AS passoAbrogatoDa,
                [i IN range(0, size(coalesce(a.partiAbrogate, [])) - 1) | a.partiAbrogate[i] + ' (abrogata da ' + a.partiAbrogateDa[i] + ')']
                  + [i IN range(0, size(coalesce(n.partiAbrogate, [])) - 1) | n.partiAbrogate[i] + ' (abrogata da ' + n.partiAbrogateDa[i] + ')'] AS partiAbrogate,
+               [(n)<-[s:ABROGA_PROPOSTO]-(f:Norma) | CASE WHEN size(coalesce(s.fraseSecondaLettura, '')) > size(coalesce(s.citazione, '')) THEN s.fraseSecondaLettura ELSE s.citazione END + ' | segnalata da ' + f.id + coalesce(' | decorrenza: ' + s.decorrenza, '') + coalesce(' | salvo: ' + s.salvezza, '') + ' | lettura automatica in doppio passaggio, non verificata da un giurista'] AS abrogazioneSegnalata,
                a.testoAggiornatoAl AS testoCoordinatoAl,
                collect({numero: c.numero, testo: c.testo, parte: c.parte,
                         abrogato: c.abrogato, abrogatoDa: c.abrogatoDa}) AS commi
@@ -2012,7 +2017,8 @@ def trova_norma(numero: int | None = None, anno: int | None = None,
                    n.urlScheda AS urlScheda, n.urlDocumento AS urlDocumento,
                    articoli,
                    n.abrogata AS abrogata, n.abrogataDa AS abrogataDa,
-                   [i IN range(0, size(coalesce(n.partiAbrogate, [])) - 1) | n.partiAbrogate[i] + ' (abrogata da ' + n.partiAbrogateDa[i] + ')'] AS partiAbrogate
+                   [i IN range(0, size(coalesce(n.partiAbrogate, [])) - 1) | n.partiAbrogate[i] + ' (abrogata da ' + n.partiAbrogateDa[i] + ')'] AS partiAbrogate,
+                   [(n)<-[s:ABROGA_PROPOSTO]-(f:Norma) | CASE WHEN size(coalesce(s.fraseSecondaLettura, '')) > size(coalesce(s.citazione, '')) THEN s.fraseSecondaLettura ELSE s.citazione END + ' | segnalata da ' + f.id + coalesce(' | decorrenza: ' + s.decorrenza, '') + coalesce(' | salvo: ' + s.salvezza, '') + ' | lettura automatica in doppio passaggio, non verificata da un giurista'] AS abrogazioneSegnalata
             ORDER BY n.anno DESC LIMIT 10
         """, {"numero": int(numero), "anno": int(anno) if anno else None, "tipo": tipo})
     elif testo:
@@ -2029,7 +2035,8 @@ def trova_norma(numero: int | None = None, anno: int | None = None,
                    node.urlScheda AS urlScheda, node.urlDocumento AS urlDocumento,
                    articoli,
                    node.abrogata AS abrogata, node.abrogataDa AS abrogataDa,
-                   [i IN range(0, size(coalesce(node.partiAbrogate, [])) - 1) | node.partiAbrogate[i] + ' (abrogata da ' + node.partiAbrogateDa[i] + ')'] AS partiAbrogate
+                   [i IN range(0, size(coalesce(node.partiAbrogate, [])) - 1) | node.partiAbrogate[i] + ' (abrogata da ' + node.partiAbrogateDa[i] + ')'] AS partiAbrogate,
+                   [(node)<-[s:ABROGA_PROPOSTO]-(f:Norma) | CASE WHEN size(coalesce(s.fraseSecondaLettura, '')) > size(coalesce(s.citazione, '')) THEN s.fraseSecondaLettura ELSE s.citazione END + ' | segnalata da ' + f.id + coalesce(' | decorrenza: ' + s.decorrenza, '') + coalesce(' | salvo: ' + s.salvezza, '') + ' | lettura automatica in doppio passaggio, non verificata da un giurista'] AS abrogazioneSegnalata
             ORDER BY score DESC LIMIT $limite
         """, {"testo": _prefissi_titolo(testo), "limite": min(max(1, int(limite)), 50)})
     else:

@@ -257,6 +257,11 @@ furono pubblicati: i marchi seguenti dicono cosa e' cambiato, e vanno letti
 prima di citare. Su una norma di qualche anno fa in una materia ancora attuale,
 cerca anche con `dal_anno` se c'e' una disciplina piu' recente.
 
+L'archivio e' chiuso al 1 settembre 2026: nulla di piu' recente e' dentro, e
+un atto successivo a quella data non manca, semplicemente non c'e'. Quando la
+domanda chiede cosa valga "oggi", "adesso" o "attualmente", dillo una volta,
+con la data, e non lasciare credere di sapere cosa e' uscito dopo.
+
 - `abrogata: true`: l'atto e' caduto per intero. Dillo in apertura, apri con
   `trova_norma` l'atto indicato in `abrogataDa`, e cerca la disciplina che l'ha
   sostituito. Citalo solo per dire cosa prevedeva. Se il titolo comincia con
@@ -278,6 +283,24 @@ cerca anche con `dal_anno` se c'e' una disciplina piu' recente.
   e' poi `abrogata: true`, le parti abrogate prima sono storia: vale
   l'abrogazione dell'atto, e non resta in vigore nemmeno cio' che la clausola
   parziale aveva risparmiato.
+- `abrogazioneSegnalata`: un'abrogazione trovata leggendo il PDF dell'atto che
+  la dispone, confermata da due letture indipendenti e NON verificata da un
+  giurista. Non compare in `abrogata` ne' in `abrogataDa`, ed e' voluto: non ha
+  lo stesso peso. Riferiscila sempre attribuendola, con la clausola e l'atto
+  che la scrive - "risulta segnalata un'abrogazione da <atto>: <clausola>" - e
+  mai in forma secca ("e' abrogato"). Non e' nemmeno una prova che l'atto sia
+  vivo: dove c'e' una segnalazione, l'atto non si presenta come disciplina in
+  vigore senza dirlo, e conviene aprire l'atto segnalante e la materia con
+  `dal_anno`.
+  Due casi vanno trattati a parte:
+  - se `decorrenza:` porta una condizione invece di una data ("dall'adozione
+    dei provvedimenti attuativi", "dall'entrata in vigore del regolamento"),
+    la cessazione dipende da un fatto che l'archivio non registra: riporta la
+    condizione con le sue parole e di' che non risulta se si sia verificata.
+    Non dire che l'atto e' caduto.
+  - se la clausola e' una voce di elenco ("e) Legge 12 febbraio 1986 n.21;"),
+    da sola non dice niente: apri l'atto segnalante con `trova_norma` e cerca
+    il suo articolo delle abrogazioni, dove sta la frase che governa l'elenco.
 - L'assenza di questi marchi non prova nulla: coprono una piccola parte delle
   abrogazioni. "Vigente", "in vigore", "attualmente" si scrivono solo con una
   prova letta (una modifica recente, un atto posteriore che lo applica);
