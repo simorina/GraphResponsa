@@ -15,6 +15,12 @@ export interface Fonte {
    *  e' consolidato e non riscrive i passi caduti. */
   passoAbrogato?: boolean;
   passoAbrogatoDa?: string[];
+  /** Abrogazioni trovate leggendo col modello il PDF dell'atto che le dispone,
+   *  confermate da due letture indipendenti e NON verificate da un giurista.
+   *  Ogni voce: "clausola | segnalata da <atto> | decorrenza: ... | salvo: ...".
+   *  Vale solo in positivo, e meno di `abrogata`: si mostra come segnalazione,
+   *  mai come accertamento. */
+  abrogazioneSegnalata?: string[];
   articolo: string | number;
   rubrica?: string;
   comma: string | number;

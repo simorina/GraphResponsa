@@ -137,7 +137,7 @@ export const SourceDrawer: React.FC<SourceDrawerProps> = ({ source, onClose }) =
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-6">
-          {(source.abrogata || source.passoAbrogato || source.novellataDa?.length || source.ancheIn?.length) ? (
+          {(source.abrogata || source.passoAbrogato || source.novellataDa?.length || source.ancheIn?.length || source.abrogazioneSegnalata?.length) ? (
             <div className="mb-5 flex flex-col gap-2">
               {source.passoAbrogato ? (
                 <div className="rounded-md border border-rosso bg-rosso-2 px-3.5 py-2.5">
@@ -180,6 +180,45 @@ export const SourceDrawer: React.FC<SourceDrawerProps> = ({ source, onClose }) =
                   </div>
                   <div className="font-mono text-[12.5px] text-ink">
                     {source.ancheIn.join(' · ')}
+                  </div>
+                </div>
+              ) : null}
+              {source.abrogazioneSegnalata?.length ? (
+                <div className="rounded-md border border-dorato/60 bg-raise px-3.5 py-2.5">
+                  <div className="mb-1 text-[12.5px] font-semibold text-dorato">
+                    Abrogazione segnalata — da verificare
+                  </div>
+                  <div className="flex flex-col gap-2.5">
+                    {source.abrogazioneSegnalata.map((voce, i) => {
+                      const parti = voce.split(' | ');
+                      const clausola = parti[0];
+                      const trova = (p: string) =>
+                        parti.slice(1).find((x) => x.startsWith(p))?.slice(p.length);
+                      const fonte = trova('segnalata da ');
+                      const decorrenza = trova('decorrenza: ');
+                      const salvo = trova('salvo: ');
+                      return (
+                        <div key={i} className="text-[13px] leading-relaxed text-ink">
+                          <span className="italic">«{clausola}»</span>
+                          {fonte ? <> — <span className="font-mono">{fonte}</span></> : null}
+                          {decorrenza ? (
+                            <div className="mt-1 text-[12.5px] text-ink-2">
+                              Decorrenza: {decorrenza}
+                            </div>
+                          ) : null}
+                          {salvo ? (
+                            <div className="mt-0.5 text-[12.5px] text-ink-2">
+                              Resta salvo: {salvo}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-2 text-[12px] leading-relaxed text-ink-2">
+                    Trovata leggendo il testo dell'atto che la dispone, confermata da
+                    due letture indipendenti. Non è stata verificata da un giurista e
+                    non compare fra le abrogazioni accertate dell'archivio.
                   </div>
                 </div>
               ) : null}

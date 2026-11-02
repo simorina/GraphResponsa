@@ -4,10 +4,13 @@ Deposita nel grafo le proposte che DUE letture indipendenti confermano.
 Scrive un arco a parte, `ABROGA_PROPOSTO`, e non tocca `Norma.abrogata` ne'
 gli archi `ABROGA`. E' deliberato, per tre ragioni:
 
-1. Nessuno lo legge. L'agente risponde esattamente come prima, quindi questo
-   deposito non puo' far dire a nessuno che una legge viva e' morta. La
-   promozione in `abrogata` - il momento in cui il lavoro arriva agli utenti -
-   resta una decisione separata e consapevole.
+1. Non e' `abrogata`. Dal 02/11/2026 l'agente LEGGE questi archi - li espone
+   `strumenti.py` come `abrogazioneSegnalata` - ma il prompt gli impone di
+   attribuirli e gli vieta la forma secca "e' abrogato": una segnalazione, non
+   un accertamento. Resta fuori da `abrogata` perche' quello e' un booleano, e
+   perderebbe la clausola, la decorrenza e la salvezza, cioe' cio' che rende 31
+   di questi archi condizionati ("a far data dall'adozione dei provvedimenti
+   attuativi": se non sono arrivati, l'atto e' vivo) e 63 qualificati.
 2. La provenienza resta distinta. Il grafo tiene gia' separate due fonti (la
    clausola letta da 08 e il "ABROGATO -" redazionale dell'archivio) e le usa
    come conferma reciproca: una terza fonte che si fondesse dentro `abrogata`
@@ -27,6 +30,7 @@ Uso:
 """
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import sys
@@ -43,6 +47,44 @@ load_dotenv(RADICE / ".env")
 
 PROPOSTE = RADICE / "data" / "proposte-vigenza.json"
 VERIFICA = RADICE / "data" / "verifica-proposte.jsonl"
+RAW = RADICE / "data" / "raw"
+
+_impronte = {}
+
+
+def impronta(id_atto):
+    """L'md5 del PDF di un atto, o None se non c'e'. Si ricorda."""
+    if id_atto not in _impronte:
+        f = RAW / id_atto / "testo.pdf"
+        _impronte[id_atto] = (hashlib.md5(f.read_bytes()).hexdigest()
+                              if f.exists() else None)
+    return _impronte[id_atto]
+
+
+def da_rispecchiare(archi, tutti):
+    """Gli archi che un nodo gemello IDENTICO non ha, e dovrebbe avere.
+
+    Il grafo tiene lo stesso documento due volte quando l'archivio lo pubblica
+    due volte (428 nodi col suffisso `~` hanno anche la base). Su `abrogata` le
+    copie concordano sempre; qui si fa lo stesso, ma solo fra PDF identici
+    all'md5: dove il suffisso distingue atti DIVERSI - numero 0 o None, dove
+    l'id non e' unico - copiare inventerebbe un'abrogazione.
+    """
+    famiglie = {}
+    for i in tutti:
+        famiglie.setdefault(i.split("~")[0], []).append(i)
+    presenti, fuori = set(archi), []
+    for f, b in archi:
+        for ruolo, atto in (("fonte", f), ("bersaglio", b)):
+            for gemello in famiglie.get(atto.split("~")[0], []):
+                if gemello == atto:
+                    continue
+                nuova = (gemello, b) if ruolo == "fonte" else (f, gemello)
+                if nuova in presenti or nuova in {x[0] for x in fuori}:
+                    continue
+                if impronta(atto) and impronta(atto) == impronta(gemello):
+                    fuori.append((nuova, (f, b)))
+    return fuori
 
 
 def main():
@@ -162,6 +204,23 @@ def main():
         # Prima si contano gli archi davvero presenti, poi si scrive lo stato:
         # `count(r)` dentro l'UNWIND conta le righe, e due clausole che nominano
         # la stessa coppia diventano un arco solo.
+        # Gli stessi archi sui nodi gemelli identici: vedi da_rispecchiare().
+        archi = [(r["f"], r["b"]) for r in
+                 s.run("MATCH (f:Norma)-[:ABROGA_PROPOSTO]->(b:Norma) "
+                       "RETURN f.id AS f, b.id AS b")]
+        tutti = {r["id"] for r in s.run("MATCH (n:Norma) RETURN n.id AS id")}
+        specchi = da_rispecchiare(archi, tutti)
+        if specchi:
+            s.run("""
+                UNWIND $voci AS v
+                MATCH (of:Norma {id: v.of})-[o:ABROGA_PROPOSTO]->(ob:Norma {id: v.ob})
+                MATCH (f:Norma {id: v.f}), (b:Norma {id: v.b})
+                MERGE (f)-[r:ABROGA_PROPOSTO]->(b)
+                SET r = properties(o), r.copiaSuGemello = true
+            """, voci=[{"f": a, "b": b, "of": oa, "ob": ob}
+                      for (a, b), (oa, ob) in specchi])
+            print(f"  rispecchiati su nodi gemelli identici: {len(specchi)} archi")
+
         conferma = s.run("MATCH ()-[r:ABROGA_PROPOSTO]->() RETURN count(r) AS n").single()["n"]
         s.run("""
             MERGE (v:StatoProposteVigenza {id: 'proposte'})
@@ -175,7 +234,10 @@ def main():
     drv.close()
     print(f"\n  scritti: {fatti['n']} archi ABROGA_PROPOSTO   (nel grafo: {conferma})")
     print(f"  INTATTI: archi ABROGA {intatti}, norme con abrogata {abrogate}")
-    print("\n  L'agente non legge ABROGA_PROPOSTO: le risposte non cambiano.")
+    print("\n  ATTENZIONE: dal rilascio del 02/11/2026 l'agente LEGGE questi archi,")
+    print("  come `abrogazioneSegnalata`: cio' che si scrive qui arriva agli utenti.")
+    print("  Li riferisce attribuendoli e non li da' per accertati, ma non e' piu'")
+    print("  uno strato inerte. Si annulla con --cancella.")
 
 
 if __name__ == "__main__":

@@ -867,7 +867,8 @@ def _aggiungi_fonti_d_atto(fonti, viste):
                                    or f.get("titoloNorma") or "",
                           "haDocumento": bool(f.get("haDocumento")),
                           "abrogata": bool(f.get("abrogata")),
-                          "abrogataDa": f.get("abrogataDa") or []})
+                          "abrogataDa": f.get("abrogataDa") or [],
+                          "abrogazioneSegnalata": f.get("abrogazioneSegnalata") or []})
     return fonti
 
 
@@ -889,6 +890,7 @@ CAMPI_INTERNI = {
     "passoAbrogatoDa": "gli atti che hanno abrogato il passo",
     "passoAbrogato": "l'abrogazione del passo",
     "partiAbrogate": "le parti abrogate",
+    "abrogazioneSegnalata": "l'abrogazione segnalata dalla lettura dei testi",
     "abrogataDa": "gli atti che l'hanno abrogata",
     "novellataDa": "gli atti che l'hanno modificata",
     "testoDisponibile": "la disponibilita' del testo",
@@ -944,7 +946,8 @@ def _fonte_d_atto(norma):
         righe = grafo().query("""
             MATCH (n:Norma {id: $id}) WHERE n.caricata
             RETURN n.id AS id, n.titolo AS titolo, n.urlDocumento AS url,
-                   n.abrogata AS abrogata, n.abrogataDa AS abrogataDa""", {"id": norma})
+                   n.abrogata AS abrogata, n.abrogataDa AS abrogataDa,
+                   [(n)<-[s:ABROGA_PROPOSTO]-(f:Norma) | CASE WHEN size(coalesce(s.fraseSecondaLettura, '')) > size(coalesce(s.citazione, '')) THEN s.fraseSecondaLettura ELSE s.citazione END + ' | segnalata da ' + f.id + coalesce(' | decorrenza: ' + s.decorrenza, '') + coalesce(' | salvo: ' + s.salvezza, '') + ' | lettura automatica in doppio passaggio, non verificata da un giurista'] AS abrogazioneSegnalata""", {"id": norma})
     except Exception:
         return None
     if not righe:
@@ -952,7 +955,8 @@ def _fonte_d_atto(norma):
     r = righe[0]
     return {"norma": r["id"], "titoloNorma": r["titolo"], "articolo": "-", "comma": "-",
             "testo": r["titolo"] or "", "haDocumento": bool(r["url"]),
-            "abrogata": bool(r["abrogata"]), "abrogataDa": r["abrogataDa"] or []}
+            "abrogata": bool(r["abrogata"]), "abrogataDa": r["abrogataDa"] or [],
+            "abrogazioneSegnalata": r["abrogazioneSegnalata"] or []}
 
 
 def _ripara_marcatori(testo, fonti, viste):
@@ -1359,6 +1363,12 @@ def _fonti_da(nome_strumento, risultato):
                 # perfettamente sensato. L'assenza del marchio non dice nulla.
                 "abrogata": bool(r.get("abrogata")),
                 "abrogataDa": r.get("abrogataDa") or [],
+                # L'abrogazione letta dal PDF e confermata da due letture, mai
+                # verificata da un giurista: si mostra perche' su 407 di queste
+                # norme il grafo non ha nessun altro marchio, e tacere equivale
+                # a far credere che non risulti niente. Il pannello la dara'
+                # per segnalata, non per accertata.
+                "abrogazioneSegnalata": r.get("abrogazioneSegnalata") or [],
                 # Il passo in se', dentro un atto ancora vivo. Va mostrato
                 # proprio perche' il testo attorno resta valido: nulla, nel
                 # leggerlo, farebbe sospettare che questo pezzo non valga piu'.
@@ -1378,6 +1388,7 @@ def _fonti_da(nome_strumento, risultato):
                     "pagina": risultato.get("paginaDocumento"),
                     "abrogata": bool(risultato.get("abrogata")),
                     "abrogataDa": risultato.get("abrogataDa") or [],
+                    "abrogazioneSegnalata": risultato.get("abrogazioneSegnalata") or [],
                     "passoAbrogato": bool(c.get("abrogato")
                                           or risultato.get("passoAbrogato")),
                     "passoAbrogatoDa": (c.get("abrogatoDa")
@@ -1405,6 +1416,7 @@ def _fonti_da(nome_strumento, risultato):
                 "haDocumento": bool(r.get("urlDocumento")),
                 "abrogata": bool(r.get("abrogata")),
                 "abrogataDa": r.get("abrogataDa") or [],
+                "abrogazioneSegnalata": r.get("abrogazioneSegnalata") or [],
             })
     elif nome_strumento == "struttura_norma" and risultato.get("id"):
         for a in risultato.get("articoli", []):
