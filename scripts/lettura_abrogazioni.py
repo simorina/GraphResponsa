@@ -62,6 +62,9 @@ SOVRAPPOSIZIONE = 2000
 # aspetta, quindi si ritenta lo stesso elemento.
 RIFIUTI = ("data_inspection_failed", "inappropriate content")
 TENTATIVI = 4
+MINIMO_PEZZO = 4000     # sotto questa taglia non si divide piu': se il filtro
+                        # rifiuta anche 4.000 caratteri, non e' una questione
+                        # di taglia e dividere non serve
 
 ISTRUZIONI = """Sei un giurista che schedava la vigenza della normativa sammarinese.
 
@@ -183,7 +186,21 @@ def modello():
                                 "https://maas.qwencloudapi.com/compatible-mode/v1"),
         api_key=os.environ.get("QWEN_API_KEY") or os.environ["DASHSCOPE_API_KEY"],
         temperature=0,
-        extra_body={"max_tokens": 4000, "enable_thinking": False},
+        # Senza timeout una richiesta che non risponde non solleva niente, e il
+        # ciclo dei tentativi non la vede: il 02/11 un giro e' rimasto appeso 39
+        # minuti sull'ultimo atto, con 103 su 104 gia' fatti e zero CPU. I
+        # tentativi li gestisce questo script, quindi al client se ne lasciano 0.
+        timeout=180,
+        max_retries=0,
+        # 4.000 token in uscita non bastano: un atto che abroga molto produce
+        # una scheda piu' lunga, la risposta viene tagliata a meta', il JSON non
+        # si apre e dopo quattro tentativi l'atto risulta senza clausole. E'
+        # successo a L-136-2007 (21 clausole nella copia che e' passata, zero
+        # qui), DL-215-2021, DL-5-2022 e a un pezzo di L-87-1995: il taglio
+        # colpisce proprio gli atti che abrogano di piu'. Il tetto si riconosce
+        # nel registro, perche' `tokenFuori` arriva a 4 x il tetto - quattro
+        # tentativi tutti troncati - e `errori` porta un JSONDecodeError.
+        extra_body={"max_tokens": 16000, "enable_thinking": False},
     )
 
 
@@ -211,9 +228,19 @@ def leggi_atto(llm, id_atto):
     parti = pezzi(testo)
     clausole, errori = [], []
     dentro = fuori = 0
-    for n, parte in enumerate(parti, 1):
+    # Coda invece di un ciclo fisso: il filtro del gateway
+    # (`data_inspection_failed`) rifiuta il testo in ingresso, e ritentarlo non
+    # serve - la richiesta non arriva nemmeno al modello. Dividendo il pezzo in
+    # due, il passaggio che fa scattare il filtro si isola in una meta' e
+    # l'altra passa: su L-94-2022 falliva 1 pezzo su 6, e perderlo tutto per una
+    # frase e' una perdita gratuita. Non si cambia modello per aggirare il
+    # filtro: resta DeepSeek.
+    coda = [(str(n), parte) for n, parte in enumerate(parti, 1)]
+    totale_pezzi = len(parti)
+    while coda:
+        n, parte = coda.pop(0)
         intestazione = (f"Atto {id_atto}"
-                        + (f", pezzo {n} di {len(parti)}" if len(parti) > 1 else "")
+                        + (f", pezzo {n} di {totale_pezzi}" if totale_pezzi > 1 else "")
                         + ":\n\n")
         for tentativo in range(1, TENTATIVI + 1):
             try:
@@ -229,12 +256,16 @@ def leggi_atto(llm, id_atto):
                 # Il filtro del gateway e gli errori di rete si ritentano; un
                 # JSON malfatto pure, perche' a temperatura 0 ma con un testo
                 # diverso nel prompt il modello a volte si riprende.
+                rifiutato = any(x in msg.lower() for x in RIFIUTI)
+                if rifiutato and len(parte) > MINIMO_PEZZO:
+                    meta = len(parte) // 2
+                    sconfino = SOVRAPPOSIZIONE // 2
+                    coda[:0] = [(f"{n}a", parte[:meta + sconfino]),
+                                (f"{n}b", parte[max(0, meta - sconfino):])]
+                    break                      # si lavora sulle due meta'
                 if ultimo:
                     errori.append(f"pezzo {n}: {type(e).__name__}: {msg[:120]}")
-                elif any(x in msg.lower() for x in RIFIUTI):
-                    continue
-                else:
-                    continue
+                continue
     esito = {"id": id_atto, "lettoIl": datetime.date.today().isoformat(),
              "caratteri": len(" ".join(testo.split())), "pezzi": len(parti),
              "tokenDentro": dentro, "tokenFuori": fuori,
@@ -268,6 +299,14 @@ def main():
                    help="richieste in parallelo. La coda del gateway va da 2,6 a 27 "
                         "secondi, quindi in serie un giro intero sarebbe trenta ore")
     p.add_argument("--rivedi", action="store_true")
+    p.add_argument("--elenco", type=Path,
+                   help="rilegge SOLO gli id elencati in questo file, uno per riga, "
+                        "anche se il registro li ha gia'. Serve per i vuoti sospetti: "
+                        "la stessa lettura ripetuta sullo stesso PDF e' tornata diversa "
+                        "una volta su 81 (L-136-2007: zero clausole contro quattro), e "
+                        "una mancata totale non si vede da nessuna parte. Le righe "
+                        "nuove si aggiungono: chi legge il registro somma le clausole, "
+                        "e una riga vuota non ne aggiunge nessuna")
     p.add_argument("--tetto-dollari", type=float, default=12.0,
                    help="spesa massima, ricominciando dal conto gia' speso secondo il "
                         "registro. Il credito e' in euro e qui si conta in dollari: "
@@ -280,8 +319,17 @@ def main():
         print("registro azzerato")
 
     tutti = sorted(d.name for d in RAW.iterdir() if d.is_dir())
-    coda = [i for i in tutti if i not in letti()]
-    if not a.tutte:
+    if a.elenco:
+        scelti = [r.strip() for r in a.elenco.read_text(encoding="utf-8").splitlines() if r.strip()]
+        ignoti = [i for i in scelti if not (RAW / i).is_dir()]
+        if ignoti:
+            print(f"ATTENZIONE: {len(ignoti)} id dell'elenco non hanno una cartella in "
+                  f"raw e vengono saltati: {', '.join(ignoti[:5])}")
+        coda = [i for i in scelti if (RAW / i).is_dir()]
+        print(f"elenco: {a.elenco}   id da rileggere: {len(coda)}")
+    else:
+        coda = [i for i in tutti if i not in letti()]
+    if not a.tutte and not a.elenco:
         if a.sparso and len(coda) > a.quante:
             passo = len(coda) / a.quante
             coda = [coda[int(k * passo)] for k in range(a.quante)]

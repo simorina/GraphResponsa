@@ -106,6 +106,36 @@ def main():
 
     oggi = datetime.date.today().isoformat()
     modello = os.environ.get("MODELLO", "deepseek-v4.1-flash-1017")
+
+    # Prima di scrivere: quali voci non hanno i due nodi? Un MERGE dentro un
+    # MATCH che non trova niente non scrive e non protesta, e la voce sparisce
+    # senza lasciare traccia. E' andata cosi' a quattro proposte confermate da
+    # due letture, la cui fonte aveva il suffisso `~` di una cartella doppia
+    # dell'archivio: 451 cartelle ce l'hanno, 428 sono nodi, le altre no.
+    with drv.session(database=db) as s:
+        presenti = {r["id"] for r in s.run(
+            "MATCH (n:Norma) WHERE n.id IN $ids RETURN n.id AS id",
+            ids=sorted({x["fonte"] for x in da_scrivere}
+                       | {x["bersaglio"] for x in da_scrivere}))}
+    orfane = [x for x in da_scrivere
+              if x["fonte"] not in presenti or x["bersaglio"] not in presenti]
+    if orfane:
+        print(f"\nATTENZIONE: {len(orfane)} voci non hanno i nodi nel grafo e NON "
+              f"verrebbero scritte, in silenzio:")
+        for x in orfane[:10]:
+            manca = "fonte" if x["fonte"] not in presenti else "bersaglio"
+            print(f"   {x['fonte']} -> {x['bersaglio']}   manca il {manca}")
+        if len(orfane) > 10:
+            print(f"   ... e altre {len(orfane) - 10}")
+        base = [x for x in orfane
+                if "~" in x["fonte"] and x["fonte"].split("~")[0] in presenti]
+        if base:
+            print(f"   di queste, {len(base)} hanno una fonte col suffisso `~` la cui "
+                  f"base invece c'e': vanno guardate a mano, perche' col numero 0 o "
+                  f"None l'id non e' unico e la base puo' essere un altro atto.")
+        da_scrivere = [x for x in da_scrivere if x not in orfane]
+        print(f"   si scrivono le altre {len(da_scrivere)}.")
+
     with drv.session(database=db) as s:
         # Si riscrive da zero, come fa 08: senza cancellare prima, una proposta
         # che smette di essere confermata sopravvivrebbe alla correzione.
@@ -129,12 +159,17 @@ def main():
         nota = ("Strato separato: nessuno lo legge, Norma.abrogata non viene toccata. "
                 "Due letture indipendenti concordi. Si annulla con "
                 "MATCH ()-[r:ABROGA_PROPOSTO]->() DELETE r")
+        # Prima si contano gli archi davvero presenti, poi si scrive lo stato:
+        # `count(r)` dentro l'UNWIND conta le righe, e due clausole che nominano
+        # la stessa coppia diventano un arco solo.
+        conferma = s.run("MATCH ()-[r:ABROGA_PROPOSTO]->() RETURN count(r) AS n").single()["n"]
         s.run("""
             MERGE (v:StatoProposteVigenza {id: 'proposte'})
             SET v.aggiornatoIl = date($oggi), v.modello = $modello,
-                v.archiProposti = $n, v.smentite = $sm, v.nota = $nota
-        """, oggi=oggi, modello=modello, n=len(da_scrivere), sm=scartate, nota=nota)
-        conferma = s.run("MATCH ()-[r:ABROGA_PROPOSTO]->() RETURN count(r) AS n").single()["n"]
+                v.archiProposti = $n, v.vociConfermate = $voci,
+                v.smentite = $sm, v.nota = $nota
+        """, oggi=oggi, modello=modello, n=conferma, voci=len(da_scrivere),
+             sm=scartate, nota=nota)
         intatti = s.run("MATCH ()-[r:ABROGA]->() RETURN count(r) AS n").single()["n"]
         abrogate = s.run("MATCH (n:Norma) WHERE n.abrogata RETURN count(n) AS n").single()["n"]
     drv.close()

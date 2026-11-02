@@ -28,3 +28,5 @@ data/campione_parsed_*
 data/revisione-vigenza.jsonl
 data/lettura-abrogazioni.jsonl
 data/proposte-vigenza.json
+data/verifica-proposte.jsonl
+data/_titoli-bersagli.json

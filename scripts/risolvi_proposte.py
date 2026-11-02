@@ -140,6 +140,33 @@ def main():
     certezze = set(a.certezza.split(","))
 
     letti = [json.loads(r) for r in LETTURA.open(encoding="utf-8") if r.strip()]
+
+    # Una lettura fallita ha zero clausole, ed e' indistinguibile da un atto che
+    # non abroga niente: da qui in poi il silenzio e' identico. Il registro
+    # pero' lo sa, in `errori`, e va detto - altrimenti un atto che abroga
+    # risulta pulito per un JSON troncato o un 400 del gateway, e nessuno se ne
+    # accorge mai. Si avvisa e non si interrompe: il giro resta utile anche con
+    # qualche atto da rileggere.
+    # L'ultima lettura di ogni atto e' quella che vale: il registro si allunga,
+    # non si riscrive, e un atto riletto con successo ha ancora in archivio la
+    # riga del tentativo fallito.
+    ultima = {x["id"]: x for x in letti}
+    falliti = sorted(i for i, x in ultima.items() if x.get("errori"))
+    persi = sorted(i for i, x in ultima.items()
+                   if x.get("errori") and not (x.get("clausole") or []))
+    senza_pdf = sorted(i for i, x in ultima.items() if x.get("errore"))
+    if senza_pdf:
+        print(f"{len(senza_pdf)} atti non hanno un PDF leggibile fra i sorgenti: "
+              f"nessuna lettura li coprira' mai.")
+    if falliti:
+        print(f"ATTENZIONE: {len(falliti)} atti hanno un errore di lettura nel registro, "
+              f"e {len(persi)} di questi non hanno NESSUNA clausola: per loro questo "
+              f"giro non prova nulla.")
+        print(f"  da rileggere: {', '.join(sorted(persi)[:12])}"
+              + (" ..." if len(persi) > 12 else ""))
+        print("  (lettura_abrogazioni.py --elenco <file con gli id>)")
+        print()
+
     grezze = []
     for x in letti:
         for c in (x.get("clausole") or []):
