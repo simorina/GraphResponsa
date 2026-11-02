@@ -26,3 +26,5 @@ data/misura_*
 data/campione_parsed_*
 # Il registro della revisione della vigenza: 11k righe, si rigenera
 data/revisione-vigenza.jsonl
+data/lettura-abrogazioni.jsonl
+data/proposte-vigenza.json
