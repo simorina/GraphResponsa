@@ -16,7 +16,14 @@ testo. Sono anche la lista di lavoro per il prossimo scaricamento.
 
 Con --atti si caricano solo le norme della lista JSON (gli id), per esempio
 quelle appena rilette con `02_parse.py --atti`. Dopo: 07, 07b, 09 --scrivi,
-08 --scrivi, 19 --scrivi, 20 --scrivi --backup, 18 --scrivi.
+08 --scrivi, **22 --scrivi**, 19 --scrivi, 20 --scrivi --backup, 18 --scrivi.
+
+Il 22 va DOPO il 08 e non e' facoltativo: `08` cancella ogni marcatura di
+abrogazione e riscrive solo quelle che calcola lui, mentre quelle propagate
+agli atti gemelli - il testo coordinato pubblicato a se', la ratifica che
+ripubblica un decreto - sono del 22. Saltandolo si perdono: il 03/11/2026,
+eseguendo 08 da solo, gli articoli marcati abrogati sono scesi da 411 a 378 e
+i commi da 97 a 80, e il 22 li ha riportati a 413 e 97.
 """
 
 import json
