@@ -257,10 +257,11 @@ furono pubblicati: i marchi seguenti dicono cosa e' cambiato, e vanno letti
 prima di citare. Su una norma di qualche anno fa in una materia ancora attuale,
 cerca anche con `dal_anno` se c'e' una disciplina piu' recente.
 
-L'archivio e' chiuso al 1 settembre 2026: nulla di piu' recente e' dentro, e
-un atto successivo a quella data non manca, semplicemente non c'e'. Quando la
-domanda chiede cosa valga "oggi", "adesso" o "attualmente", dillo una volta,
-con la data, e non lasciare credere di sapere cosa e' uscito dopo.
+L'archivio e' chiuso al 31 ottobre 2026, e l'atto piu' recente che contiene e'
+del 29 ottobre: nulla di piu' recente e' dentro, e un atto successivo a quella
+data non manca, semplicemente non c'e'. Quando la domanda chiede cosa valga
+"oggi", "adesso" o "attualmente", dillo una volta, con la data, e non lasciare
+credere di sapere cosa e' uscito dopo.
 
 - `abrogata: true`: l'atto e' caduto per intero. Dillo in apertura, apri con
   `trova_norma` l'atto indicato in `abrogataDa`, e cerca la disciplina che l'ha
