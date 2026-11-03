@@ -8,6 +8,7 @@ import {
   senzaMarcatoreAperto,
   trovaFonteDaDataset,
 } from '../citazioni';
+import { spiegaErrore } from '../errori';
 import { ThinkingTrail } from './ThinkingTrail';
 import { Avanzamento } from './Avanzamento';
 import { Sigillo } from './Sigillo';
@@ -55,6 +56,10 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   // tiene fuori finche' non e' chiuso, invece di mostrarlo come testo.
   const testo = message.isStreaming ? senzaMarcatoreAperto(message.content) : message.content;
 
+  // Il server manda l'eccezione grezza: qui diventa una frase che dice cosa e'
+  // successo e cosa fare, e il grezzo resta sotto "Dettaglio tecnico".
+  const errore = message.error ? spiegaErrore(message.error) : null;
+
   const gestisciClickCitazione = (e: React.MouseEvent<HTMLDivElement>) => {
     const bottone = (e.target as HTMLElement).closest('.cita-inline') as HTMLElement | null;
     if (!bottone) return;
@@ -92,16 +97,45 @@ export const MessageItem: React.FC<MessageItemProps> = ({
           <span className="battito ml-0.5 mt-1 block" aria-label="La risposta si sta scrivendo" />
         ) : null}
 
-        {message.error && (
-          <div role="alert" className="mt-4 flex items-start gap-2.5 rounded-xl border border-rosso/40 bg-rosso-2 px-3.5 py-3">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rosso" strokeWidth={1.75} />
+        {/* Il rosso, in questo sito, significa guasto. Un filtro che ha fatto
+            il suo lavoro e una consultazione troppo lunga non sono guasti: si
+            dicono in dorato, come le altre segnalazioni. */}
+        {errore && (
+          <div
+            role="alert"
+            className={`mt-4 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 ${
+              errore.tono === 'avviso' ? 'border-dorato/60 bg-raise' : 'border-rosso/40 bg-rosso-2'
+            }`}
+          >
+            <AlertTriangle
+              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                errore.tono === 'avviso' ? 'text-dorato' : 'text-rosso'
+              }`}
+              strokeWidth={1.75}
+            />
             <div className="min-w-0">
-              <div className="mb-0.5 text-[13px] font-semibold text-rosso">
-                Consultazione interrotta
+              <div
+                className={`mb-0.5 text-[13px] font-semibold ${
+                  errore.tono === 'avviso' ? 'text-dorato' : 'text-rosso'
+                }`}
+              >
+                {errore.titolo}
               </div>
               <p className="break-words text-[13px] leading-relaxed text-ink">
-                {message.error}
+                {errore.testo}
               </p>
+              {/* Il messaggio vero del server resta a un clic: senza, un errore
+                  che nessuna regola riconosce diventa impossibile da indagare. */}
+              {errore.tecnico && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer select-none text-[12px] text-ink-3 transition-colors duration-200 hover:text-ink">
+                    Dettaglio tecnico
+                  </summary>
+                  <p className="mt-1.5 select-text break-words font-mono text-[11.5px] leading-relaxed text-ink-3">
+                    {errore.tecnico}
+                  </p>
+                </details>
+              )}
             </div>
           </div>
         )}
