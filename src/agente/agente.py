@@ -1610,7 +1610,8 @@ def rispondi(domanda, conversazione=None):
                   trovino subito la loro fonte
       fonti       tutti i commi consultati, per il pannello delle fonti
       fine        uso dei token, costo stimato, id conversazione
-      errore      qualcosa e' andato storto
+      errore      qualcosa e' andato storto; porta il conto dei giri fatti
+                  fino a li', con gli stessi campi di `fine`
     """
     conversazione = conversazione or nuova_conversazione()
     config = {"configurable": {"thread_id": conversazione},
@@ -1637,6 +1638,19 @@ def rispondi(domanda, conversazione=None):
                                            scritti=0, scritti_ora=0, costo=0.0))
 
     corrente = {"conto": conto_di(MODELLO), "modello": MODELLO}
+
+    def consumi():
+        """Il conto fin qui, sommato su tutti i listini. Va in `fine` e, se la
+        consultazione si interrompe, in `errore`: i giri fatti prima
+        dell'errore il gateway li ha fatturati lo stesso."""
+        return {"tokenIn": sum(c["dentro"] for c in conti.values()),
+                "tokenOut": sum(c["fuori"] for c in conti.values()),
+                "tokenDaCache": sum(c["letti"] for c in conti.values()),
+                "costo": round(sum(c["costo"] for c in conti.values()), 4),
+                # Chi ha risposto davvero: se il filtro del gateway ci ha
+                # fermati, in fondo c'e' una riserva e il conto porta piu' di
+                # un listino.
+                "modello": corrente["modello"]}
 
     def passa_a_riserva(nome):
         corrente["conto"] = conto_di(nome)
@@ -1838,31 +1852,28 @@ def rispondi(domanda, conversazione=None):
                                "quante": _quante(esito),
                                "errore": esito.get("errore") if isinstance(esito, dict) else None}
 
+        # Anche la rifinitura sta dentro: se cade lei, i giri sono gia' pagati,
+        # e senza l'`errore` di qui il conto non arrivava a nessuno.
+        if blocchi_testo:
+            yield {"tipo": "testo",
+                   "testo": rifinisci(SEPARATORE.join(blocchi_testo), fonti_raccolte, viste,
+                                      precedenti)}
+
+        if fonti_raccolte:
+            yield {"tipo": "fonti", "fonti": fonti_raccolte}
+
+        scritto = SEPARATORE.join(blocchi_testo)
+        sospette = (_citazioni_non_verificate(scritto, " ".join(grezzo_strumenti))
+                    + _citazioni_discordi(scritto))
+
     except Exception as e:
-        yield {"tipo": "errore", "messaggio": f"{type(e).__name__}: {e}"}
+        # Fino al 06/12/2026 qui partiva solo il messaggio, e i tetti di spesa
+        # li alimenta `fine`: una domanda che moriva al settimo giro - il
+        # filtro del gateway, la rete, il tetto dei passi - non contava ne'
+        # fra le consultazioni del giorno ne' nella spesa del mese.
+        yield {"tipo": "errore", "messaggio": f"{type(e).__name__}: {e}", **consumi()}
         return
 
-    if blocchi_testo:
-        yield {"tipo": "testo",
-               "testo": rifinisci(SEPARATORE.join(blocchi_testo), fonti_raccolte, viste,
-                                  precedenti)}
-
-    if fonti_raccolte:
-        yield {"tipo": "fonti", "fonti": fonti_raccolte}
-
-    costo = sum(c["costo"] for c in conti.values())
-    token_in = sum(c["dentro"] for c in conti.values())
-    token_out = sum(c["fuori"] for c in conti.values())
-    token_letti = sum(c["letti"] for c in conti.values())
-    scritto = SEPARATORE.join(blocchi_testo)
-    sospette = (_citazioni_non_verificate(scritto, " ".join(grezzo_strumenti))
-                + _citazioni_discordi(scritto))
-
-    yield {"tipo": "fine", "tokenIn": token_in, "tokenOut": token_out,
-           "tokenDaCache": token_letti,
+    yield {"tipo": "fine", **consumi(),
            "citazioniNonVerificate": sospette,
-           "costo": round(costo, 4),
-           # Chi ha risposto davvero: se il filtro del gateway ci ha fermati,
-           # in fondo c'e' una riserva e il conto porta piu' di un listino.
-           "modello": corrente["modello"],
            "conversazione": conversazione}

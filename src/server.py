@@ -297,10 +297,18 @@ def chat(d: Domanda, utente: Utente = Depends(utente_corrente)):
     def consulta():
         try:
             for ev in rispondi(d.domanda, conversazione):
-                if ev.get("tipo") == "fine":
+                tipo = ev.get("tipo")
+                # Una consultazione interrotta ha pagato i giri fatti prima
+                # dell'errore, e il suo `errore` porta il conto come `fine`.
+                # Uno senza token - il gateway che non risponde, il filtro che
+                # respinge la domanda alla prima chiamata - non e' costato
+                # nulla: contarlo fra le consultazioni del giorno farebbe
+                # pagare un nostro guasto a chi chiede.
+                if tipo == "fine" or (tipo == "errore" and (ev.get("tokenIn") or ev.get("tokenOut"))):
                     archivio.registra_consumo(
                         utente.id, ev.get("tokenIn", 0), ev.get("tokenOut", 0),
                         float(ev.get("costo", 0)))
+                if tipo == "fine":
                     # Una citazione che nessuno strumento ha restituito e' un
                     # atto che il modello non ha letto. Va a giornale perche'
                     # e' l'unico difetto di qualita' misurabile senza un
