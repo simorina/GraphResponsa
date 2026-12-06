@@ -723,16 +723,35 @@ _memoria = None
 _agenti = {}
 
 
+def memoria():
+    """Il checkpointer, uno per processo e comune a tutti gli agenti."""
+    global _memoria
+    if _memoria is None:
+        _memoria = _checkpointer()
+    return _memoria
+
+
+def ha_storia(conversazione: str) -> bool:
+    """La conversazione ha almeno un checkpoint, di chiunque sia.
+
+    I checkpoint sono indicizzati per id di conversazione, che e' il thread_id
+    di LangGraph: chiederlo costa una lettura, mentre la tabella delle
+    conversazioni e' indicizzata per utente e per un id solo andrebbe
+    scansionata. E su DynamoDB i checkpoint non scadono (la libreria non scrive
+    l'attributo del TTL), le righe di quella tabella si': una conversazione
+    scaduta e' ancora qui, con tutta la sua storia.
+    """
+    return memoria().get_tuple({"configurable": {"thread_id": conversazione}}) is not None
+
+
 def agente(nome=None):
     """L'agente per un modello, costruito una volta sola e tenuto da parte.
 
     Il nome serve alla riserva: due agenti diversi sullo stesso checkpointer,
     cosi' il secondo vede la conversazione che il primo ha lasciato a meta'.
     """
-    global _memoria
     nome = nome or MODELLO
     if nome not in _agenti:
-        _memoria = _memoria or _checkpointer()
         # Gateway OpenAI-compatibile: ci si parla con ChatOpenAI cambiando
         # base_url, non serve un pacchetto dedicato. La temperatura la'
         # arriva e viene rispettata, quindi gliela si manda sempre.
@@ -824,7 +843,7 @@ def agente(nome=None):
             model=modello,
             tools=STRUMENTI,
             system_prompt=istruzioni,
-            checkpointer=_memoria,
+            checkpointer=memoria(),
             middleware=[RiparaChiamateOrfane(), PotaturaFraDomande(),
                         ChiudiDopoTroppiGiri()],
         )

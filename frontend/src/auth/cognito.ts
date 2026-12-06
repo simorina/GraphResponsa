@@ -262,6 +262,10 @@ export function autenticato(): boolean {
 
 export function esci(): void {
   scrivi(null);
+  // L'ultima conversazione (useChat) e' di chi esce: rimasta nel browser,
+  // partiva con la prima domanda di chi entra dopo. Il server la rifiuta, ma
+  // non c'e' ragione di fargliela chiedere.
+  localStorage.removeItem('gr_conv_id');
   window.location.reload();
 }
 

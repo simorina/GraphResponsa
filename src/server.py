@@ -41,7 +41,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from dotenv import load_dotenv                            # noqa: E402
 load_dotenv(ROOT / ".env")
 
-from agente.agente import rispondi, nuova_conversazione   # noqa: E402
+from agente.agente import ha_storia, rispondi, nuova_conversazione  # noqa: E402
 from agente.strumenti import grafo, url_documento         # noqa: E402
 from servizio import archivio, demo, recupero             # noqa: E402
 from servizio.identita import Utente, utente_corrente     # noqa: E402
@@ -247,6 +247,19 @@ def documento(norma_id: str, articolo: str | None = None):
 
 # ---------------------------------------------------------------- consultazione
 
+def _puoi_usare(utente: Utente, conversazione: str) -> bool:
+    """Si puo' leggere o continuare questa conversazione?
+
+    Si', se e' registrata a nome tuo. Altrimenti solo se non ha storia: un id
+    senza checkpoint non e' di nessuno e riparte da capo, come quello che il
+    browser ripropone passando da un ambiente all'altro. Un id con dei
+    checkpoint e' la consultazione di un altro, o una tua la cui riga e'
+    scaduta: chi la chiede non deve vederne il contenuto, e il sito, al 403,
+    dimentica l'id e ne apre una nuova.
+    """
+    return archivio.appartiene(utente.id, conversazione) or not ha_storia(conversazione)
+
+
 @app.post("/chat")
 def chat(d: Domanda, utente: Utente = Depends(utente_corrente)):
     archivio.registra_accesso(utente)
@@ -261,7 +274,7 @@ def chat(d: Domanda, utente: Utente = Depends(utente_corrente)):
 
     # Una conversazione si continua solo se e' tua: senza questo controllo, un
     # identificativo indovinato aprirebbe le consultazioni di chiunque.
-    if d.conversazione and not archivio.appartiene(utente.id, d.conversazione):
+    if d.conversazione and not _puoi_usare(utente, d.conversazione):
         raise HTTPException(status_code=403, detail="Conversazione non tua.")
 
     archivio.annota_conversazione(utente.id, conversazione, d.domanda)
@@ -335,7 +348,7 @@ def riscontro(r: Riscontro, utente: Utente = Depends(utente_corrente)):
     record che dice solo «non utile» non e' analizzabile - e i checkpoint
     saranno scaduti.
     """
-    if not archivio.appartiene(utente.id, r.conversazione):
+    if not _puoi_usare(utente, r.conversazione):
         raise HTTPException(status_code=403, detail="Conversazione non tua.")
 
     archivio.salva_riscontro(
@@ -420,7 +433,7 @@ def conversazione(conversazione: str, utente: Utente = Depends(utente_corrente))
     Non si rilegge da una copia in DynamoDB: i messaggi vivono nei checkpoint di
     LangGraph, e duplicarli creerebbe due verita' che prima o poi divergono.
     """
-    if not archivio.appartiene(utente.id, conversazione):
+    if not _puoi_usare(utente, conversazione):
         raise HTTPException(status_code=403, detail="Conversazione non tua.")
 
     from agente.agente import _fonti_da, _frase_di_servizio, agente, rifinisci

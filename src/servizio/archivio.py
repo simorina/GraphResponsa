@@ -172,28 +172,28 @@ def elenca_conversazioni(utente_id: str, limite: int = 50) -> list[dict]:
 
 
 def appartiene(utente_id: str, conversazione: str) -> bool:
-    """Una conversazione si continua solo se e' tua, o se non e' di nessuno.
+    """La conversazione e' registrata a nome tuo.
 
-    Senza il controllo, un id indovinato aprirebbe le consultazioni di
-    chiunque. Ma un id che non esiste in tabella non appartiene a nessuno, e
-    rifiutarlo lascia l'utente in un vicolo cieco: il sito ricorda l'ultima
-    conversazione in `localStorage` e la ripropone, quindi bastava passare
-    dalla produzione allo sviluppo - o aspettare i 90 giorni della scadenza -
-    per vedersi rispondere "Conversazione non tua" a ogni messaggio, senza
-    modo di uscirne se non svuotando il browser. Qui si riparte da capo con
-    quell'id, che e' esattamente cosa ci si aspetta.
+    Dice solo questo. Se un id che non e' tuo sia di un altro o di nessuno,
+    questa tabella non lo sa dire: la chiave e' (utente, conversazione), e
+    cercare un id fra tutti gli utenti vuol dire scansionarla. Dal 21/09 al
+    06/12/2026 lo si faceva con Limit=1, e DynamoDB conta nel Limit gli
+    elementi LETTI, non quelli che passano il filtro: si leggeva un elemento
+    qualunque, quasi mai era quello cercato, e ogni conversazione altrui
+    risultava di nessuno. Il sito ricorda l'ultima conversazione nel browser e
+    la ripropone a chi entra dopo: con la prima domanda la si continuava, e
+    dalla barra laterale la si leggeva per intero.
+
+    Nemmeno una scansione completa sarebbe bastata: queste righe scadono dopo
+    GIORNI_CONSERVAZIONE giorni, i checkpoint no, e una conversazione scaduta
+    sarebbe passata per nessuno con tutta la sua storia dentro. Se un id ha una
+    storia lo dicono i checkpoint, indicizzati per id: vedi server._puoi_usare.
     """
     if not T_CONVERSAZIONI:
         return True
     r = _tabella(T_CONVERSAZIONI).get_item(
         Key={"utente": utente_id, "conversazione": conversazione})
-    if "Item" in r:
-        return True
-    # Di qualcun altro, o inesistente? Si guarda se l'id esiste per chiunque.
-    altrui = _tabella(T_CONVERSAZIONI).scan(
-        FilterExpression="conversazione = :c",
-        ExpressionAttributeValues={":c": conversazione}, Limit=1).get("Items")
-    return not altrui
+    return "Item" in r
 
 
 # -------------------------------------------------------------- riscontri
