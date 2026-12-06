@@ -25,8 +25,10 @@ Uso:
 
 Misurato sul corpus: 11.135 atti, 114M caratteri, mediana 2.005 caratteri per
 atto - metà delle leggi entra in una richiesta sola. Solo 161 atti superano i
-100k caratteri e vanno spezzati. L'ingresso di un giro intero costa sull'ordine
-di 5 dollari; il vincolo e' il tempo di coda del gateway, non il prezzo.
+100k caratteri e vanno spezzati. L'ingresso di un giro intero costa circa 10
+dollari nelle ore di punta: il giro del 01/11/2026 e' stato fatturato $10,19 per
+35,1 milioni di token non in cache. Fuori punta (dalle 15 all'1 da noi
+d'inverno) costa la meta'.
 """
 import argparse
 import datetime
@@ -137,14 +139,16 @@ _fatti = {"ok": 0, "vuoti": 0, "errori": 0, "clausole": 0,
 
 # Il listino sta in agente.PREZZI, che e' la fonte unica: duplicarlo qui
 # significherebbe che un domani il conto mostrato all'utente e quello di questo
-# lavoro divergono senza che nessuno se ne accorga.
+# lavoro divergono senza che nessuno se ne accorga. Si usa il prezzo di PUNTA
+# anche quando il giro cade fuori punta: il registro non dice a che ora e' stato
+# letto ogni atto, e un tetto deve scattare prima, mai dopo.
 def prezzi():
     nome = os.environ.get("MODELLO", "deepseek-v4.1-flash-1017")
     try:
         from agente.agente import PREZZI
         return PREZZI[nome][:2]
     except Exception:
-        return (0.15, 0.6)      # flash, listino del 24/09/2026
+        return (0.30, 1.2)      # flash di punta, listino QwenCloud del 03/12/2026
 
 
 def spesa(dentro, fuori):
@@ -152,7 +156,7 @@ def spesa(dentro, fuori):
     return dentro / 1e6 * pin + fuori / 1e6 * pout
 
 
-PREZZO = (0.15, 0.6)            # sovrascritto in main() dal listino vero
+PREZZO = (0.30, 1.2)            # sovrascritto in main() dal listino vero
 
 
 def testo_pdf(percorso):

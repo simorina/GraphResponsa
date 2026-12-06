@@ -17,6 +17,7 @@ import os
 import re
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -159,20 +160,57 @@ FATTORE_CACHE = 0.20
 # tagliare la risposta a uno snapshot nuovo che ancora non abbiamo misurato.
 PASSI_PER_CHIAMATA = 4
 
-# Prezzi per milione di token, per la stima mostrata nella UI: ingresso,
-# uscita, e quanto costa rileggere un token dalla cache in frazione
-# dell'ingresso. Il terzo valore sta qui e non in FATTORE_CACHE perche' e' una
-# proprieta' del modello, non del gateway. Si scrive come divisione per
-# lasciare in chiaro i due numeri del listino.
+# Prezzi per milione di token, per la stima mostrata nella UI e per i tetti di
+# spesa in TABELLA_CONSUMI: ingresso, uscita, e quanto costa rileggere un token
+# dalla cache in frazione dell'ingresso. Il terzo valore sta qui e non in
+# FATTORE_CACHE perche' e' una proprieta' del modello, non del gateway.
 #
-# Flash: la cache si rilegge a un decimo. Il listino e' quello di punta; fra le
-# 22 e le 8 (UTC+8, cioe' fra le 16 e le 2 da noi) il gateway applica uno
-# sconto che non pubblica, quindi il conto mostrato puo' risultare piu' alto
-# del vero. Per lo snapshot datato il listino non pubblica una voce sua:
-# finche' non la pubblica tengo quella del flash non datato.
+# Flash: il gateway ha due fasce, e PREZZI e' quella di PUNTA, dalle 8 alle 22
+# in UTC+8 (dall'1 alle 15 da noi d'inverno, dalle 2 alle 16 d'estate). Nelle
+# altre ore vale FUORI_PUNTA, a meta' prezzo. Lo dice il listino
+# (docs.qwencloud.com, "Model prices", tabella International: $0,30/$1,20 di
+# punta, $0,15/$0,60 fuori punta) e lo conferma il conto di novembre 2026:
+# $10,19 per 35,1 milioni di token d'ingresso, $0,29 al milione.
+#
+# Fino al 03/12/2026 qui c'era 0,15/0,6 creduto prezzo di punta: era quello
+# fuori punta. Il conto mostrato agli utenti e i loro tetti contavano meta'
+# della spesa vera nelle ore di lavoro, cioe' proprio quando si fanno domande.
+#
+# La rilettura dalla cache resta a un decimo dell'ingresso: per DeepSeek il
+# listino non pubblica la cifra ("Context cache enjoys a discount").
 PREZZI = {
-    "deepseek-v4.1-flash-1017": (0.15, 0.6, 0.015 / 0.15),
+    "deepseek-v4.1-flash-1017": (0.30, 1.2, 0.1),
 }
+FUORI_PUNTA = {
+    "deepseek-v4.1-flash-1017": (0.15, 0.6, 0.1),
+}
+FUSO_GATEWAY = timezone(timedelta(hours=8))
+
+
+def prezzo(nome, quando=None):
+    """Listino del modello nell'istante dato, adesso se non lo si dice.
+
+    Un modello senza voce in PREZZI prende (5,0 / 25,0): non succede, perche'
+    il controllo qui sotto ferma l'avvio, ma resta un conto alto e non zero.
+    """
+    ora = (quando or datetime.now(timezone.utc)).astimezone(FUSO_GATEWAY).hour
+    if nome in FUORI_PUNTA and (ora >= 22 or ora < 8):
+        return FUORI_PUNTA[nome]
+    return PREZZI.get(nome, (5.0, 25.0, FATTORE_CACHE))
+
+
+def costo_chiamata(nome, dentro, fuori, letti=0, scritti=0, scritti_ora=0, quando=None):
+    """Dollari di una chiamata al modello, al listino della sua fascia oraria.
+
+    `dentro` comprende i token letti e scritti in cache. Scrivere in cache
+    costa 1,25 volte con la scadenza a 5 minuti e 2 volte con quella a un'ora:
+    sono voci che solo Anthropic riporta, e fuori da la' restano a zero. La
+    rilettura la fanno tutti, a fattori diversi.
+    """
+    prezzo_in, prezzo_out, letto = prezzo(nome, quando)
+    pieni = dentro - letti - scritti - scritti_ora
+    return ((pieni + scritti * 1.25 + scritti_ora * 2 + letti * letto) / 1e6 * prezzo_in
+            + fuori / 1e6 * prezzo_out)
 
 # Il modello deve avere un prezzo noto, e questa e' anche la porta che tiene
 # fuori gli altri modelli. Due ragioni, entrambe misurate:
@@ -1577,7 +1615,7 @@ def rispondi(domanda, conversazione=None):
 
     def conto_di(nome):
         return conti.setdefault(nome, dict(dentro=0, fuori=0, letti=0,
-                                           scritti=0, scritti_ora=0))
+                                           scritti=0, scritti_ora=0, costo=0.0))
 
     corrente = {"conto": conto_di(MODELLO), "modello": MODELLO}
 
@@ -1723,11 +1761,19 @@ def rispondi(domanda, conversazione=None):
                         if cinque_min or un_ora:
                             scritti = 0      # gia' contati nelle due voci sopra
                         c = corrente["conto"]
-                        c["dentro"] += uso.get("input_tokens", 0)
+                        dentro = uso.get("input_tokens", 0) or 0
+                        fuori = uso.get("output_tokens", 0) or 0
+                        c["dentro"] += dentro
                         c["letti"] += letti
                         c["scritti"] += scritti + cinque_min
                         c["scritti_ora"] += un_ora
-                        c["fuori"] += uso.get("output_tokens", 0)
+                        c["fuori"] += fuori
+                        # Il prezzo si fissa qui, all'ora della chiamata: una
+                        # domanda a cavallo delle 15 paga ogni giro alla sua
+                        # fascia, come fa il gateway.
+                        c["costo"] += costo_chiamata(
+                            corrente["modello"], dentro, fuori, letti,
+                            scritti + cinque_min, un_ora)
 
                     if type(messaggio).__name__ == "AIMessage":
                         if _frase_di_servizio(messaggio):
@@ -1785,17 +1831,7 @@ def rispondi(domanda, conversazione=None):
     if fonti_raccolte:
         yield {"tipo": "fonti", "fonti": fonti_raccolte}
 
-    costo = 0.0
-    for nome, c in conti.items():
-        prezzo_in, prezzo_out, letto = PREZZI.get(
-            nome, (5.0, 25.0, FATTORE_CACHE))
-        pieni = c["dentro"] - c["letti"] - c["scritti"] - c["scritti_ora"]
-        # Scrivere in cache costa 1,25 volte con la scadenza a 5 minuti e 2
-        # volte con quella a un'ora: sono voci che solo Anthropic riporta, e
-        # fuori da la' restano a zero. La rilettura la fanno tutti, a fattori
-        # diversi.
-        costo += ((pieni + c["scritti"] * 1.25 + c["scritti_ora"] * 2 + c["letti"] * letto)
-                  / 1e6 * prezzo_in + c["fuori"] / 1e6 * prezzo_out)
+    costo = sum(c["costo"] for c in conti.values())
     token_in = sum(c["dentro"] for c in conti.values())
     token_out = sum(c["fuori"] for c in conti.values())
     token_letti = sum(c["letti"] for c in conti.values())
