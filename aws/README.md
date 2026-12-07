@@ -31,7 +31,8 @@ Tutto sta in `eu-central-1`.
 | [`neo4j-avvio.sh`](./neo4j-avvio.sh) | Gli user data dell'istanza Neo4j: la prepara al primo avvio. |
 | [`neo4j-copia-da-aura.py`](./neo4j-copia-da-aura.py) | La copia del grafo da Neo4j Aura all'istanza EC2, fatta nel settembre 2026 quando il grafo ha lasciato Aura. |
 | [`configura_avvisi.py`](./configura_avvisi.py) | Gli allarmi e le email di avviso quando il sito smette di funzionare. Vedi "Avvisi" qui sotto. |
-| [`configura_cognito.py`](./configura_cognito.py) | I testi delle email di Cognito, in italiano. |
+| [`configura_cognito.py`](./configura_cognito.py) | I testi delle email di Cognito, in italiano, e la protezione del pool dalla cancellazione. |
+| [`configura_registro.py`](./configura_registro.py) | Il registro di chi fa cosa sull'account: un trail di CloudTrail. Vedi "Registro delle attività" qui sotto. |
 | [`configura_posta.py`](./configura_posta.py) | La posta di `responsarsm.com` su SES: spedire dal dominio e ricevere sul dominio. |
 | [`inoltro_posta.py`](./inoltro_posta.py) | Inoltra alla casella del team la posta che arriva a `@responsarsm.com`. |
 | [`policy-squadra.json`](./policy-squadra.json) | I permessi del gruppo IAM degli sviluppatori. |
@@ -47,6 +48,15 @@ fallisce i controlli di EC2, e il controllo di Route 53 su
 `https://responsarsm.com/salute` che fallisce. Li crea e li controlla
 [`configura_avvisi.py`](./configura_avvisi.py), che spiega anche cosa resta
 scoperto: un Neo4j fermo dentro un'istanza viva non fa scattare niente.
+
+## Registro delle attività
+
+CloudTrail tiene da sé solo gli ultimi 90 giorni. Il trail
+`graphresponsa-registro` copia gli eventi di gestione di tutte le regioni nel
+bucket privato `graphresponsa-registro-<conto>`, che li tiene un anno: così si
+può ricostruire chi ha cambiato cosa anche mesi dopo. Costa centesimi al
+mese, perché la prima copia degli eventi di gestione è gratuita. Lo crea
+[`configura_registro.py`](./configura_registro.py), con il profilo root.
 
 ## Header di sicurezza
 

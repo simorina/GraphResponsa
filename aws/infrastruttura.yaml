@@ -491,6 +491,10 @@ Resources:
     Type: AWS::Cognito::UserPool
     Properties:
       UserPoolName: !Sub '${NomeProgetto}-utenti'
+      # Dal 07/12/2026, come sul pool vero: cancellare il pool, anche solo
+      # cancellando lo stack, toglierebbe tutti gli account. Vedi
+      # aws/configura_cognito.py.
+      DeletionProtection: ACTIVE
       AdminCreateUserConfig:
         AllowAdminCreateUserOnly: true   # solo su invito
         # La stessa email arriva agli account nuovi e a chi usa "Password
