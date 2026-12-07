@@ -296,9 +296,16 @@ Resources:
   # =========================================================================
   # Stato applicativo su DynamoDB
   #
-  # Le conversazioni NON stanno su Aura: 03_load.py --reset esegue
+  # Le conversazioni NON stanno su Neo4j: 03_load.py --reset esegue
   # MATCH (n) DETACH DELETE n, e cancellerebbe le chat di tutti a ogni
-  # ricarico del grafo. Aura tiene la normativa, DynamoDB le persone.
+  # ricarico del grafo. Neo4j tiene la normativa, DynamoDB le persone.
+  #
+  # Ogni tabella ha il ripristino point-in-time (35 giorni) e la protezione
+  # dalla cancellazione. Fino al 07/12/2026 il primo l'avevano solo checkpoint
+  # e richieste-demo, la seconda nessuna: conversazioni, utenti, riscontri,
+  # consumi e scritture non avevano copia, e un delete-table sbagliato li
+  # avrebbe persi. Quel giorno sono stati attivati a mano sulle tabelle vive;
+  # qui sono dichiarati perche' un aggiornamento dello stack non li spenga.
   # =========================================================================
 
   TabellaCheckpoint:
@@ -325,6 +332,7 @@ Resources:
         Enabled: true
       PointInTimeRecoverySpecification:
         PointInTimeRecoveryEnabled: true
+      DeletionProtectionEnabled: true
 
   TabellaScritture:
     Type: AWS::DynamoDB::Table
@@ -344,6 +352,11 @@ Resources:
           KeyType: HASH
         - AttributeName: task_id_idx
           KeyType: RANGE
+      # Va in coppia con TabellaCheckpoint: ripristinarne una senza l'altra
+      # darebbe conversazioni incoerenti.
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      DeletionProtectionEnabled: true
 
   TabellaUtenti:
     Type: AWS::DynamoDB::Table
@@ -356,6 +369,9 @@ Resources:
       KeySchema:
         - AttributeName: utente
           KeyType: HASH
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      DeletionProtectionEnabled: true
 
   TabellaConversazioni:
     Type: AWS::DynamoDB::Table
@@ -385,6 +401,9 @@ Resources:
               KeyType: RANGE
           Projection:
             ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      DeletionProtectionEnabled: true
 
   TabellaRiscontri:
     Type: AWS::DynamoDB::Table
@@ -416,6 +435,9 @@ Resources:
               KeyType: RANGE
           Projection:
             ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      DeletionProtectionEnabled: true
 
   # "Prenota una demo" dalla pagina di presentazione (src/servizio/demo.py).
   # Una riga per richiesta; poche decine, si leggono per intero.
@@ -432,6 +454,7 @@ Resources:
           KeyType: HASH
       PointInTimeRecoverySpecification:
         PointInTimeRecoveryEnabled: true
+      DeletionProtectionEnabled: true
 
   TabellaConsumi:
     Type: AWS::DynamoDB::Table
@@ -452,6 +475,9 @@ Resources:
       TimeToLiveSpecification:
         AttributeName: scadenza
         Enabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      DeletionProtectionEnabled: true
 
   # =========================================================================
   # Identita'
