@@ -1,122 +1,70 @@
-# ☁️ Architettura & Deployment su Amazon Web Services (AWS)
+# aws/: come gira Responsa in produzione
 
-Questa cartella contiene tutti i file Infrastructure-as-Code (IaC), container Docker e script di automazione per distribuire **GraphResponsa** su **AWS** in modo sicuro, performante e a costi ottimizzati.
+Tutto sta in `eu-central-1`.
 
----
+## L'architettura
 
-## 🏗️ 1. Diagramma Architetturale AWS
+- **CloudFront** risponde su `responsarsm.com` (DNS su Route 53). Serve il
+  frontend da un bucket S3 e inoltra le API, attraverso una VPC origin, a un
+  load balancer **interno**: il backend non ha un indirizzo pubblico.
+- **Il backend** è un task Fargate (0,25 vCPU, 1 GB) del servizio ECS
+  `graphresponsa-api`, nel cluster `graphresponsa-cluster`, con l'immagine del
+  repository ECR `graphresponsa`.
+- **Neo4j** Community gira in Docker su una EC2 `t4g.small`. La porta 7687
+  accetta solo i task del backend; dal PC ci si arriva con il tunnel di Session
+  Manager.
+- **Cognito** gestisce l'accesso, **DynamoDB** tiene lo stato (conversazioni,
+  checkpoint, riscontri, consumi), **Secrets Manager** le chiavi, **SES** la
+  posta del dominio.
+- Il modello e gli embedding stanno fuori da AWS: il gateway del modello e
+  Voyage.
 
-```mermaid
-flowchart TD
-    subgraph Internet["🌐 Clienti & Utenti"]
-        User["Avvocati / Cittadini / Giuristi"]
-    end
+## I file
 
-    subgraph AWS_Cloud["☁️ Amazon Web Services (VPC)"]
-        subgraph DNS_Sec["Instradamento & Sicurezza"]
-            R53["Amazon Route 53 (DNS)"]
-            EIP["Elastic IP Statico"]
-            SG["Security Group (Porte 80 / 443 HTTPS)"]
-        end
-
-        subgraph EC2_Server["🖥️ Istanza Amazon EC2 (t3.large - 8GB RAM)"]
-            subgraph Docker_Stack["Docker Compose Stack"]
-                Caddy["🔒 Caddy Reverse Proxy\n(Let's Encrypt SSL Automatico)"]
-                App["⚡ GraphResponsa App\n(FastAPI + React 18 + Claude 4.5)"]
-                Neo4j[("🌐 Neo4j Community 5.26\n(Knowledge Graph 100% Illimitato)")]
-            end
-
-            EBS[("💾 Volume SSD EBS gp3\n(/var/lib/docker & Database)")]
-        end
-
-        subgraph Storage_Backup["📦 Backup & Disaster Recovery"]
-            S3[("🪣 Bucket Amazon S3\n(Dump Giornalieri Neo4j)")]
-        end
-    end
-
-    subgraph External_AI["🧠 Modelli AI Esterni"]
-        Claude["Anthropic Claude 4.5 Haiku\n(Ragionamento Giuridico ReAct)"]
-        Voyage["Voyage AI voyage-4\n(Embeddings Vettoriali Commi)"]
-    end
-
-    User -->|HTTPS :443| R53
-    R53 --> EIP
-    EIP --> SG
-    SG --> Caddy
-    Caddy -->|Proxy HTTP :8000| App
-    App -->|Bolt Protocol :7687| Neo4j
-    Neo4j <-->|Lettura/Scrittura I/O| EBS
-    App <-->|API Tool Calling| Claude
-    App <-->|API Embeddings| Voyage
-    Neo4j -.->|Backup Notturno Cron| S3
-```
-
----
-
-## 📁 2. File Inclusi nella Cartella `aws/`
-
-| File | Descrizione |
+| File | A cosa serve |
 |---|---|
-| [`Dockerfile`](./Dockerfile) | Multi-stage build: compila l'app **React 18** e avvia il server **FastAPI/Uvicorn** con l'agente LangGraph. |
-| [`docker-compose.prod.yaml`](./docker-compose.prod.yaml) | Orchestrazione completa dei 3 container: **Neo4j Community**, **App FastAPI**, **Caddy Proxy**. |
-| [`Caddyfile`](./Caddyfile) | Configurazione di **Caddy** per il rilascio automatico dei certificati **SSL HTTPS (Let's Encrypt)** e supporto per Server-Sent Events (SSE). |
-| [`cloudformation.yaml`](./cloudformation.yaml) | Template Infrastructure-as-Code (IaC) per creare l'intera infrastruttura AWS (EC2, Elastic IP, Security Group, S3) con 1 click. |
-| [`deploy.sh`](./deploy.sh) | Script bash per il deployment e l'aggiornamento automatico da GitHub con un solo comando. |
-| [`backup-neo4j.sh`](./backup-neo4j.sh) | Script di backup automatico del grafo Neo4j con caricamento sicuro su Amazon S3. |
-| [`.env.prod.example`](./.env.prod.example) | Template delle variabili d'ambiente per il server di produzione. |
+| [`infrastruttura.yaml`](./infrastruttura.yaml) | Il template CloudFormation dello stack `GraphResponsa-dev`. Leggi la sezione qui sotto prima di usarlo. |
+| [`Dockerfile`](./Dockerfile) | L'immagine del backend: solo Python, con le versioni fissate in [`vincoli-servizio.txt`](../vincoli-servizio.txt). Il frontend non ci entra. |
+| [`rilascia-backend.ps1`](./rilascia-backend.ps1) | Costruisce l'immagine, la carica su ECR con l'etichetta del commit, fa ripartire il servizio ECS e aspetta che il rollout finisca. |
+| [`rilascia-frontend.ps1`](./rilascia-frontend.ps1) | Build di Vite, caricamento su S3, invalidazione di CloudFront. |
+| [`tunnel-neo4j.ps1`](./tunnel-neo4j.ps1) | Il tunnel dal PC a Neo4j: finché resta aperto, il grafo è su `bolt://localhost:7687`. |
+| [`neo4j-avvio.sh`](./neo4j-avvio.sh) | Gli user data dell'istanza Neo4j: la prepara al primo avvio. |
+| [`neo4j-copia-da-aura.py`](./neo4j-copia-da-aura.py) | La copia del grafo da Neo4j Aura all'istanza EC2, fatta nel settembre 2026 quando il grafo ha lasciato Aura. |
+| [`configura_cognito.py`](./configura_cognito.py) | I testi delle email di Cognito, in italiano. |
+| [`configura_posta.py`](./configura_posta.py) | La posta di `responsarsm.com` su SES: spedire dal dominio e ricevere sul dominio. |
+| [`inoltro_posta.py`](./inoltro_posta.py) | Inoltra alla casella del team la posta che arriva a `@responsarsm.com`. |
+| [`policy-squadra.json`](./policy-squadra.json) | I permessi del gruppo IAM degli sviluppatori. |
 
----
+Come si rilascia: vedi la sezione "Rilasci" del [README principale](../README.md).
 
-## 🚀 3. Guida al Deployment Passo-Passo
+## Lo stack non va aggiornato così com'è
 
-### Opzione A: Deploy con AWS CloudFormation (1-Click)
-1. Accedi alla console [AWS CloudFormation](https://console.aws.amazon.com/cloudformation).
-2. Clicca su **Create Stack** $\rightarrow$ **Upload a template file** e seleziona [`aws/cloudformation.yaml`](./cloudformation.yaml).
-3. Inserisci i parametri:
-   * **InstanceType:** `t3.large` *(2 vCPU, 8 GB RAM - Consigliato)*
-   * **VolumeSize:** `50` *(GB SSD gp3)*
-   * **DomainName:** il tuo dominio (es. `responsa.tuodominio.sm`).
-4. Clicca **Create Stack**. AWS creerà automaticamente l'istanza EC2, il firewall, l'indirizzo IP statico e il bucket S3.
+Lo stack CloudFormation `GraphResponsa-dev` è fermo al 07/09/2026. Dopo, molte
+cose sono cambiate fuori dallo stack:
 
----
+- il grafo è passato da Aura a un'istanza EC2 creata a mano, che il template
+  non contiene;
+- il task è sceso a 0,25 vCPU, mentre lo stack ricorda ancora `CpuTask=512`,
+  cioè 0,5 vCPU;
+- il modello si cambia direttamente nella task definition, oggi
+  `graphresponsa-api:7`;
+- Cognito, la posta e la demo sono stati configurati con gli script qui sopra.
 
-### Opzione B: Deploy Manuale su qualsiasi Istanza EC2 (Ubuntu 22.04 LTS)
+Il template a sua volta ha cose che lo stack non ha, come il load balancer
+interno e il parametro `Modello`, e in più punti parla ancora di Aura e di
+Anthropic. Aggiornare lo stack con questo file rimetterebbe in produzione la
+configurazione di settembre: prima vanno riallineati template e risorse create
+a mano.
 
-1. **Connettiti all'istanza via SSH:**
-   ```bash
-   ssh -i tua-chiave.pem ubuntu@tuo-ip-ec2
-   ```
+## Backup del grafo
 
-2. **Clona il repository GitHub:**
-   ```bash
-   git clone https://github.com/simorina/GraphResponsa.git
-   cd GraphResponsa
-   ```
+Non c'è un backup automatico: il dump di `neo4j-admin` su Community vuole il
+database fermo, cioè il sito giù. Il backup si fa dal PC con
+[`scripts/backup_grafo.py`](../scripts/backup_grafo.py), attraverso il tunnel e
+a database acceso, e le copie vanno nel bucket S3 privato
+`graphresponsa-backups`, versionato e con l'accesso pubblico bloccato.
 
-3. **Crea il file delle variabili d'ambiente:**
-   ```bash
-   cp aws/.env.prod.example aws/.env.prod
-   nano aws/.env.prod
-   ```
-   *(Inserisci la tua `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` e una password per Neo4j).*
+## Costi
 
-4. **Avvia l'applicazione:**
-   ```bash
-   chmod +x aws/deploy.sh aws/backup-neo4j.sh
-   ./aws/deploy.sh
-   ```
-
-L'applicazione sarà immediatamente attiva e protetta in HTTPS con certificato SSL automatico Let's Encrypt!
-
----
-
-## 💰 4. Stima dei Costi Mensili su AWS
-
-| Servizio AWS | Dettaglio Risorse | Costo Mensile Stimato |
-|---|---|---|
-| **Amazon EC2 (`t3.large`)** | 2 vCPU, 8 GB RAM (Attiva 24/7/365) | **~$60 / mese** |
-| **Amazon EBS Storage (gp3)** | 50 GB SSD ad alte prestazioni (3.000 IOPS) | **~$4 / mese** |
-| **Elastic IP (Statico)** | 1 IP pubblico associato all'istanza | **$0 / mese** |
-| **Amazon S3 (Backup)** | Bucket per archivio dump Neo4j giornalieri (50 GB) | **~$1 / mese** |
-| **Licenza Neo4j Community** | Open Source (GPLv3) | **$0 / mese (GRATIS)** |
-| **TOTALE INFRASTRUTTURA AWS** | | **~ $65 / mese** |
+[docs/piano-costi-2026-10-02.md](../docs/piano-costi-2026-10-02.md) spiega la
+spesa e il passaggio al load balancer interno.
