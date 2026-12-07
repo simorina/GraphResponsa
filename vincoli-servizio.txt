@@ -1,0 +1,118 @@
+# Le versioni esatte dell'immagine del servizio, dipendenze delle dipendenze
+# comprese. Il Dockerfile passa questo file a pip come vincoli (-c):
+# requirements-servizio.txt dice che cosa serve, questo a quale versione.
+#
+# Senza, ogni rilascio ricostruiva l'immagine con l'ultima uscita di tutto:
+# requirements-servizio.txt chiede langchain>=1.0 e lascia aperto il resto, e
+# l'agente usa API dei middleware ancora giovani (wrap_model_call,
+# request.override). Un rilascio fatto per cambiare una riga di codice poteva
+# portarsi dietro un LangChain nuovo che nessuno aveva provato.
+#
+# Sono le versioni dell'immagine e67b340, in produzione dal 06/12/2026, lette
+# con pip freeze dentro l'immagine stessa (Python 3.12.16).
+#
+# Per aggiornare un pacchetto: cambiarne qui la versione, insieme a quelle che
+# pip chiede di cambiare con lui, ricostruire e provare. Per aggiornare tutto:
+# togliere per un giro il -c dal Dockerfile, ricostruire, provare, e
+# rigenerare l'elenco dall'immagine nuova, lasciando in cima queste righe:
+#   docker run --rm --entrypoint pip <immagine> freeze
+
+aiohappyeyeballs==2.7.1
+aiohttp==3.14.5
+aiolimiter==1.3.0
+aiosignal==1.4.0
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+attrs==26.1.0
+boto3==1.44.19
+botocore==1.44.19
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+cryptography==51.0.1
+distro==1.9.0
+ecdsa==0.19.2
+fastapi==0.165.2
+filelock==4.3.3
+frozenlist==1.8.0
+fsspec==2026.9.0
+h11==0.16.0
+hf-xet==1.8.0
+httpcore==1.0.9
+httpcore2==2.18.0
+httptools==0.9.0
+httpx==0.29.0
+httpx2==2.18.0
+huggingface_hub==2.6.0
+idna==3.21
+jiter==0.19.0
+jmespath==1.1.0
+json_repair==0.64.10
+jsonpatch==1.48
+jsonpointer==3.12
+langchain==1.5.2
+langchain-classic==1.1.0
+langchain-core==1.9.1
+langchain-neo4j==0.11.0
+langchain-openai==1.8.7
+langchain-protocol==0.0.22
+langchain-text-splitters==1.2.0
+langchain-voyageai==0.4.1
+langgraph==1.2.25
+langgraph-checkpoint==4.3.2
+langgraph-prebuilt==1.1.3
+langgraph-sdk==0.4.14
+langgraph_checkpoint_dynamodb==0.1.0
+langsmith==0.16.9
+multidict==7.2.1
+neo4j==6.4.1
+neo4j-graphrag==1.24.0
+numpy==2.5.5
+openai==3.65.0
+opentelemetry-api==1.46.1
+orjson==3.13.0
+ormsgpack==1.13.1
+packaging==26.4
+pillow==13.0.0
+propcache==0.5.4
+pyasn1==0.6.5
+pycparser==3.12
+pydantic==2.14.4
+pydantic_core==2.50.5
+pypdf==6.21.4
+python-dateutil==2.9.0.post0
+python-dotenv==1.2.4
+python-jose==3.5.0
+pytz==2026.6
+PyYAML==6.0.4
+regex==2026.12.6
+requests==2.34.2
+requests-toolbelt==1.0.0
+rsa==4.9.1
+s3transfer==0.19.3
+scipy==1.18.1
+six==1.17.0
+sniffio==1.3.1
+SQLAlchemy==2.1.10
+starlette==1.10.0
+tenacity==9.2.1
+tiktoken==0.14.0
+tokenizers==0.23.3
+tqdm==4.70.1
+truststore==0.10.5
+types-PyYAML==6.0.12.20261206
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.0
+uuid_utils==0.20.0
+uvicorn==0.55.0
+uvloop==0.23.0
+voyageai==0.6.0
+watchfiles==1.3.0
+websockets==17.4
+xxhash==4.1.0
+yarl==1.25.1
+zstandard==0.26.0

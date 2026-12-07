@@ -16,9 +16,10 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
 # Le dipendenze prima del codice: cambiano di rado, e cosi' lo strato resta
-# in cache fra una compilazione e l'altra.
-COPY requirements-servizio.txt .
-RUN pip install --no-cache-dir -r requirements-servizio.txt
+# in cache fra una compilazione e l'altra. vincoli-servizio.txt fissa la
+# versione di ogni pacchetto: senza, ogni rilascio prendeva l'ultima uscita.
+COPY requirements-servizio.txt vincoli-servizio.txt ./
+RUN pip install --no-cache-dir -r requirements-servizio.txt -c vincoli-servizio.txt
 
 COPY src/ ./src/
 

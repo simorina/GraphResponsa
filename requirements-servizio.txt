@@ -4,6 +4,10 @@
 # parsare i PDF dal portale, cioe' alla pipeline, che gira in locale e non ha
 # ragione di stare in un container di produzione. Toglierle alleggerisce
 # l'immagine e riduce la superficie di attacco.
+#
+# Qui c'e' che cosa serve; la versione esatta di ogni pacchetto, dipendenze
+# delle dipendenze comprese, sta in vincoli-servizio.txt, che il Dockerfile
+# passa a pip con -c.
 
 langchain>=1.0
 langchain-neo4j
