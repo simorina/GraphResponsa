@@ -99,6 +99,8 @@ Le versioni dei pacchetti Python dell'immagine sono fissate in
 
 ## Backup del grafo
 
+Ogni notte AWS fa uno snapshot del disco dell'istanza Neo4j e tiene gli ultimi
+7 (vedi [aws/README.md](aws/README.md#backup-del-grafo)). In più,
 [`scripts/backup_grafo.py`](scripts/backup_grafo.py) copia il grafo per intero
 attraverso il tunnel, senza fermare il database: circa un'ora, quasi tutta per
 i vettori. `--verifica <cartella>` ricontrolla una copia contro il grafo vivo,

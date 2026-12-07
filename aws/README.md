@@ -58,11 +58,23 @@ a mano.
 
 ## Backup del grafo
 
-Non c'è un backup automatico: il dump di `neo4j-admin` su Community vuole il
-database fermo, cioè il sito giù. Il backup si fa dal PC con
-[`scripts/backup_grafo.py`](../scripts/backup_grafo.py), attraverso il tunnel e
-a database acceso, e le copie vanno nel bucket S3 privato
-`graphresponsa-backups`, versionato e con l'accesso pubblico bloccato.
+Le copie sono di due tipi.
+
+- **Ogni notte**, alle 2:00 UTC, uno snapshot del disco dell'istanza Neo4j:
+  una regola di Data Lifecycle Manager sul volume `graphresponsa-neo4j-dati`,
+  attiva dal 22/09/2026, che tiene gli ultimi 7. È il disco com'era in
+  quell'istante, come dopo un'interruzione di corrente: Neo4j riparte
+  rileggendo i log delle transazioni. Nessuno l'ha ancora provato
+  ripristinandolo.
+- **A mano**, dal PC, con [`scripts/backup_grafo.py`](../scripts/backup_grafo.py):
+  una copia logica di nodi, archi e vettori, fatta attraverso il tunnel a
+  database acceso, che [`scripts/ripristina_grafo.py`](../scripts/ripristina_grafo.py)
+  rimette in un Neo4j vuoto, e che è stata provata così. Le copie vanno nel
+  bucket S3 privato `graphresponsa-backups`, versionato e con l'accesso
+  pubblico bloccato.
+
+Il dump di `neo4j-admin` non si usa: su Community vuole il database fermo, cioè
+il sito giù.
 
 ## Costi
 
