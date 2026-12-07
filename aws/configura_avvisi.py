@@ -3,13 +3,14 @@ Gli avvisi: un'email quando il sito smette di funzionare, e una quando torna.
 
 Uso (con una sessione `aws login --profile root` attiva):
     python aws/configura_avvisi.py              mostra cosa c'e', non cambia niente
-    python aws/configura_avvisi.py conferma     crea o aggiorna canali, controllo e allarmi
+    python aws/configura_avvisi.py conferma     crea o aggiorna canali, controllo e allarmi;
+                                                con AVVISI_A=<email> iscrive anche quell'indirizzo
     python aws/configura_avvisi.py prova        fa scattare per finta un allarme, per
                                                 vedere arrivare l'email
 
 Fino al 07/12/2026 gli unici allarmi erano quelli dello scaling automatico: se
 il backend cadeva, lo si scopriva dagli utenti. Ora quattro allarmi scrivono
-ad AVVISI quando scattano e quando rientrano:
+a chi e' iscritto ai canali quando scattano e quando rientrano:
 
   graphresponsa-backend-senza-task-sani  nessun task sano dietro il load
       balancer interno per tre minuti di fila.
@@ -33,11 +34,13 @@ dicono; gli allarmi del backend li puo' creare anche lui.
 
 Perche' due canali con lo stesso nome: le metriche dei controlli di Route 53
 stanno in us-east-1, e un allarme avvisa solo un canale della sua regione.
-Ognuno dei due chiede la sua conferma con un'email ad AVVISI: finche' non si
-apre il link, quel canale non spedisce niente.
+Ogni iscrizione chiede la sua conferma con un'email: finche' non si apre il
+link, a quell'indirizzo non arriva niente.
 
-AVVISI e' un indirizzo del dominio: SES riceve tutto @responsarsm.com e
-inoltro_posta.py lo rispedisce alla casella del team.
+A chi arrivano: dal 07/12/2026 a un indirizzo personale, che qui non si
+scrive perche' il repository e' pubblico. Lo si passa in AVVISI_A quando lo si
+iscrive; lo script senza argomenti mostra tutti gli iscritti e se hanno
+confermato.
 """
 import os
 import sys
@@ -46,7 +49,7 @@ import uuid
 import boto3
 from botocore.exceptions import ClientError
 
-AVVISI = "avvisi@responsarsm.com"
+AVVISI = os.environ.get("AVVISI_A", "").strip()
 CANALE = "graphresponsa-avvisi"
 REGIONE = "eu-central-1"
 REGIONE_ROUTE53 = "us-east-1"      # dove Route 53 pubblica le sue metriche
@@ -101,18 +104,20 @@ def canale(regione):
         sns.create_topic(Name=CANALE, Tags=TAG)
         print(f"   canale {regione}: creato")
     iscrizioni = [s for p in sns.get_paginator("list_subscriptions_by_topic").paginate(TopicArn=arn)
-                  for s in p["Subscriptions"] if s["Endpoint"] == AVVISI]
-    if not iscrizioni and CONFERMA:
+                  for s in p["Subscriptions"]]
+    if AVVISI and CONFERMA and AVVISI not in [s["Endpoint"] for s in iscrizioni]:
         # Iscrivere due volte lo stesso indirizzo rimanderebbe l'email di
         # conferma: si iscrive solo se manca.
         sns.subscribe(TopicArn=arn, Protocol="email", Endpoint=AVVISI)
-        iscrizioni = [{"SubscriptionArn": "PendingConfirmation"}]
+        iscrizioni.append({"Endpoint": AVVISI, "SubscriptionArn": "PendingConfirmation"})
     for s in iscrizioni:
+        # Un'iscrizione non confermata sparisce da sola dopo tre giorni.
         confermata = s["SubscriptionArn"].startswith("arn:")
-        print(f"   canale {regione} -> {AVVISI}: "
+        print(f"   canale {regione} -> {s['Endpoint']}: "
               f"{'confermato' if confermata else 'IN ATTESA: apri il link nell email di conferma'}")
-    if not iscrizioni:
-        print(f"   canale {regione}: nessuna iscrizione di {AVVISI}")
+    if not any(s["SubscriptionArn"].startswith("arn:") for s in iscrizioni):
+        print(f"   canale {regione}: NESSUNO lo riceve confermato"
+              + ("" if iscrizioni else ": rilancia `conferma` con AVVISI_A=<email>"))
     return arn
 
 
@@ -238,7 +243,7 @@ if comando == "prova":
     cw.set_alarm_state(AlarmName="graphresponsa-errori-5xx", StateValue="ALARM",
                        StateReason="Prova di configura_avvisi.py: nessun guasto vero.")
     print(f"graphresponsa-errori-5xx messo in ALARM per prova: l'email deve arrivare "
-          f"ad {AVVISI} entro un paio di minuti, e quella di rientro entro cinque.")
+          f"agli iscritti confermati entro un paio di minuti, e quella di rientro entro cinque.")
     sys.exit(0)
 
 print("== canali")

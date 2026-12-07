@@ -41,8 +41,9 @@ Come si rilascia: vedi la sezione "Rilasci" del [README principale](../README.md
 
 ## Avvisi
 
-Quattro allarmi scrivono ad `avvisi@responsarsm.com`, che arriva alla casella
-del team, quando scattano e quando rientrano: nessun task sano dietro il load
+Quattro allarmi scrivono a chi è iscritto ai loro canali SNS, dal 07/12/2026
+un indirizzo personale che il repository non riporta, quando scattano e
+quando rientrano: nessun task sano dietro il load
 balancer, almeno un errore 5xx in cinque minuti, l'istanza di Neo4j che
 fallisce i controlli di EC2, e il controllo di Route 53 su
 `https://responsarsm.com/salute` che fallisce. Li crea e li controlla
