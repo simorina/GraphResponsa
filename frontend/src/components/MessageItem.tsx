@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Copy, Check, AlertTriangle } from 'lucide-react';
 import { marked } from 'marked';
+import DOMPurify from 'dompurify';
 import type { Message, Fonte } from '../types';
 import {
   inserisciCitazioniInline,
@@ -82,12 +83,20 @@ export const MessageItem: React.FC<MessageItemProps> = ({
           <ThinkingTrail thoughts={message.thoughts} durata={message.durata} />
         ) : null}
 
+        {/* La risposta la scrive il modello, e il modello si puo' convincere a
+            scrivere HTML: un <img onerror=...> arrivato fin qui girerebbe nella
+            pagina, che in localStorage tiene il token di accesso. DOMPurify
+            toglie script, gestori di eventi e link javascript:, e lascia il
+            resto com'era: il markdown e i bottoni delle citazioni, che usano
+            solo class, title e data-*, ammessi di suo. */}
         {message.content ? (
           <div
             className="prose-legal select-text"
             onClick={gestisciClickCitazione}
             dangerouslySetInnerHTML={{
-              __html: marked.parse(inserisciCitazioniInline(testo, fonti)) as string,
+              __html: DOMPurify.sanitize(
+                marked.parse(inserisciCitazioniInline(testo, fonti)) as string,
+              ),
             }}
           />
         ) : null}
