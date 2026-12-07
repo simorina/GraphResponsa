@@ -2,8 +2,8 @@
 Chi sta parlando: validazione del token Cognito.
 
 Il servizio non puo' restare aperto. Non per riservatezza: perche' ogni domanda
-spende la chiave Anthropic dell'esercente. Un endpoint pubblico e' un conto
-corrente pubblico.
+si paga, con la chiave dell'esercente sul gateway del modello. Un endpoint
+pubblico e' un conto corrente pubblico.
 
 Perche' non l'azione `authenticate-cognito` nativa dell'ALB, che non
 richiederebbe questo file: fa redirect e posa cookie sul dominio dell'ALB, e

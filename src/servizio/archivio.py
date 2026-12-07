@@ -45,7 +45,7 @@ FUSO = ZoneInfo(os.environ.get("FUSO_ORARIO", "Europe/Rome"))
 
 # Le fasce: nome, messaggi al giorno, spesa al mese.
 #
-# La spesa e' in DOLLARI, come i listini Anthropic in agente.PREZZI: e' la
+# La spesa e' in DOLLARI, come il listino del gateway in agente.PREZZI: e' la
 # valuta in cui il costo viene calcolato, e convertirlo qui vorrebbe dire
 # inchiodare un tasso di cambio che invecchia da solo.
 #
@@ -275,7 +275,7 @@ def verifica_limiti(utente_id: str, fascia=None) -> str | None:
     """
     Restituisce il motivo del rifiuto, o None se si puo' procedere.
 
-    Protegge la spesa verso Anthropic, che l'infrastruttura AWS non tocca
+    Protegge la spesa verso il modello, che l'infrastruttura AWS non tocca
     minimamente: un utente autenticato, senza questo, puo' bruciare centinaia
     di euro in un pomeriggio e lo si scopre dalla fattura.
 

@@ -176,7 +176,7 @@ def documento(norma_id: str, articolo: str | None = None):
     """
     Proxy verso il PDF originale della norma sul portale del Consiglio Grande
     e Generale, senza autenticazione: sono atti pubblici, e a differenza di
-    /chat non spendono la chiave Anthropic, quindi non c'e' conto da proteggere.
+    /chat non spendono la chiave del modello, quindi non c'e' conto da proteggere.
 
     Il portale marca la risposta `Content-Disposition: attachment`: il browser
     la scarica invece di mostrarla. Qui si rilegge il file e lo si re-inoltra
@@ -264,7 +264,7 @@ def _puoi_usare(utente: Utente, conversazione: str) -> bool:
 def chat(d: Domanda, utente: Utente = Depends(utente_corrente)):
     archivio.registra_accesso(utente)
 
-    # I tetti si verificano PRIMA di chiamare Anthropic: dopo sarebbe inutile,
+    # I tetti si verificano PRIMA di chiamare il modello: dopo sarebbe inutile,
     # i soldi sono gia' spesi.
     rifiuto = archivio.verifica_limiti(utente.id, utente.fasce)
     if rifiuto:
