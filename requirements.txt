@@ -1,5 +1,13 @@
-langchain>=1.0
-langchain-neo4j
+# L'ambiente locale: il servizio web, piu' la pipeline che scarica e legge i
+# PDF dal portale, piu' gli strumenti di misura.
+#
+# Le dipendenze del servizio si prendono da requirements-servizio.txt invece
+# di ricopiarle qui. Ricopiate, erano rimaste indietro: quando il servizio ha
+# aggiunto langchain-openai, boto3, python-jose e langgraph-checkpoint-dynamodb
+# questo file non le ha seguite, e un ambiente nuovo non faceva partire ne'
+# l'agente ne' il server.
+-r requirements-servizio.txt
+
 # NON e' una dipendenza dell'agente: dall'01/11/2026 l'agente usa un modello
 # solo, sul gateway, e langchain-anthropic e' uscito dal suo codice e
 # dall'immagine di produzione (requirements-servizio.txt). Resta qui perche'
@@ -9,17 +17,14 @@ langchain-neo4j
 # Vanno decisi a parte: un giudice di benchmark che sia lo stesso modello
 # giudicato non misura piu' niente.
 langchain-anthropic
-langchain-voyageai
-neo4j
 certifi
-# Il database dei fusi orari, che i contatori di consumo usano per datare il
-# giorno a Roma. Windows non ne ha uno che zoneinfo sappia leggere, e
-# python:3.12-slim - l'immagine di produzione - nemmeno.
-tzdata
-python-dotenv
-fastapi
-uvicorn
+
+# La pipeline: scaricare e leggere i PDF dal portale.
 requests
 beautifulsoup4
 lxml
 PyMuPDF
+
+# Le infografiche del grafo: src/snapshot_grafo.py e snapshot_grafo_completo.py.
+matplotlib
+networkx
