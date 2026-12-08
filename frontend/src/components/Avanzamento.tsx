@@ -58,8 +58,10 @@ const SOGLIA_PAZIENZA = 28;
 function inCorso(p: Passo): string {
   const a = p.args;
   switch (p.nome) {
-    case 'cerca_testo':
-      return a.query ? `Sto cercando «${a.query}» nei testi di legge` : 'Sto cercando nei testi di legge';
+    case 'cerca_testo': {
+      const dove = conArticolo(a.norma_id, 'in') || 'nei testi di legge';
+      return a.query ? `Sto cercando «${a.query}» ${dove}` : `Sto cercando ${dove}`;
+    }
     case 'leggi_articolo': {
       if (!conArticolo(a.norma_id, 'di')) return 'Sto leggendo l’articolo per intero';
       return a.numero

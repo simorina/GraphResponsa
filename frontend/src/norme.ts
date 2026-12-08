@@ -30,13 +30,13 @@ export function estremi(normaId: unknown): string {
 // a chiunque l'avesse letto ad alta voce.
 const FEMMINILI = new Set(['L', 'LC', 'LQ']);
 const FORME = {
-  f: { di: 'della', a: 'alla', nessuna: 'la' },
-  m: { di: 'del', a: 'al', nessuna: 'il' },
-  atto: { di: 'dell’atto', a: 'all’atto', nessuna: 'l’atto' },
+  f: { di: 'della', a: 'alla', in: 'nella', nessuna: 'la' },
+  m: { di: 'del', a: 'al', in: 'nel', nessuna: 'il' },
+  atto: { di: 'dell’atto', a: 'all’atto', in: 'nell’atto', nessuna: 'l’atto' },
 } as const;
 
 /** Gli estremi con l'articolo giusto davanti: "del D.D. 1/2018", "alla L. 42/2010". */
-export function conArticolo(normaId: unknown, prep: 'di' | 'a' | 'nessuna'): string {
+export function conArticolo(normaId: unknown, prep: 'di' | 'a' | 'in' | 'nessuna'): string {
   const e = estremi(normaId);
   if (!e) return '';
   const tipo = /^([A-Z]+)-/.exec(String(normaId))?.[1];

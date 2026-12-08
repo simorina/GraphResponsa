@@ -3,7 +3,7 @@ import {
   ChevronRight, Search, BookOpen, Layers, Link2, Library, Crosshair, Circle, Check,
 } from 'lucide-react';
 import type { ThoughtStep } from '../types';
-import { estremi } from '../norme';
+import { conArticolo, estremi } from '../norme';
 
 const SINGOLARE: Record<string, string> = {
   commi: 'comma', articoli: 'articolo', norme: 'norma', esiti: 'esito',
@@ -38,7 +38,10 @@ export function descrivi(nome: string, args: Record<string, any>) {
       return {
         icona: Search,
         azione: 'Ricerca nel testo',
-        oggetto: args.query ? `«${args.query}»` : 'termini normativi',
+        // Con norma_id la ricerca resta dentro un atto: va detto quale.
+        oggetto: [args.query ? `«${args.query}»` : 'termini normativi', conArticolo(args.norma_id, 'in')]
+          .filter(Boolean)
+          .join(' '),
         unita: 'commi',
       };
     case 'leggi_articolo':

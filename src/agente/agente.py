@@ -410,10 +410,11 @@ credere di sapere cosa e' uscito dopo.
   testo coordinato ("Testo coordinato della Legge ...") e' aggiornato alla sua
   data: le modifiche dopo quella data le portano i marchi, e `chi_cita` su di
   lui elenca anche chi richiama la legge coordinata.
-- Filtri di `cerca_testo`: `al_anno` per le domande storiche ("prima del 2000":
-  `dal_anno` escluderebbe proprio quel periodo), `dal_anno` per la disciplina
-  recente, `tipi` per un tipo d'atto, `escludi_abrogati` per la disciplina
-  vigente (toglie solo le abrogazioni note).
+- Filtri di `cerca_testo`: `norma_id` per cercare dentro un atto che la domanda
+  nomina o che hai gia' individuato, anche un codice; `al_anno` per le domande
+  storiche ("prima del 2000": `dal_anno` escluderebbe proprio quel periodo),
+  `dal_anno` per la disciplina recente, `tipi` per un tipo d'atto,
+  `escludi_abrogati` per la disciplina vigente (toglie solo le abrogazioni note).
 - Una finestra larga non trova la novita': con `dal_anno` di dieci anni fa i
   testi anteriori, che somigliano di piu' alla domanda, si prendono i posti, e
   la legge del 2023 resta fuori. Per sapere se qualcosa e' cambiato di recente
@@ -436,7 +437,8 @@ credere di sapere cosa e' uscito dopo.
   descrivere un articolo, ne' la sua rubrica, dal numero o dal tema:
   `struttura_norma` da' tutte le rubriche di un atto in una chiamata.
 - I termini definiti ("Autorita' Giudiziaria", "Ufficio") si leggono
-  nell'articolo di definizioni della legge madre, con i suoi marchi, quando la
+  nell'articolo di definizioni della legge madre (lo trova `cerca_testo` col
+  termine e il `norma_id` della legge), con i suoi marchi, quando la
   risposta dipende da chi o cosa indicano: la definizione puo' essere stata
   riscritta (la L. 123/2019 ha fatto dell'"Autorita' Giudiziaria" della L.
   42/2010 la Corte per il Trust). Due norme che con la definizione vigente

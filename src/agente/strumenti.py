@@ -237,8 +237,13 @@ def ricerca_vettoriale():
 
 
 def _full_text(query, limite, dal_anno=None, al_anno=None, prefissi=None,
-               escludi_abrogati=False):
-    """Ricerca lessicale: la riserva quando il vettoriale non e' disponibile."""
+               escludi_abrogati=False, norme=None):
+    """Ricerca lessicale: la riserva quando il vettoriale non e' disponibile.
+
+    Con `norme` resta dentro quegli atti. L'indice full-text non sa filtrare
+    per atto, ma restituisce tutti i passi che corrispondono e il filtro viene
+    dopo: dentro l'atto non se ne perde nessuno.
+    """
     commi = _QUERY.submit(grafo().query, """
         CALL db.index.fulltext.queryNodes('testo_normativo', $query)
         YIELD node, score
@@ -254,6 +259,7 @@ def _full_text(query, limite, dal_anno=None, al_anno=None, prefissi=None,
           AND ($dal_anno IS NULL OR norma.anno >= $dal_anno)
           AND ($al_anno IS NULL OR norma.anno <= $al_anno)
           AND ($prefissi IS NULL OR split(norma.id, '-')[0] IN $prefissi)
+          AND ($norme IS NULL OR norma.id IN $norme)
           AND (NOT $escludi_abrogati OR NOT (coalesce(norma.abrogata, false)
                OR coalesce(node.abrogato, false) OR coalesce(art.abrogato, false)))
         RETURN norma.id AS normaId, norma.titolo AS normaTitolo,
@@ -276,9 +282,9 @@ def _full_text(query, limite, dal_anno=None, al_anno=None, prefissi=None,
         ORDER BY score DESC, norma.anno DESC LIMIT $ampio
     """, {"query": _lucene(query), "limite": limite, "ampio": limite * 3,
           "dal_anno": dal_anno, "al_anno": al_anno, "prefissi": prefissi,
-          "escludi_abrogati": bool(escludi_abrogati), "letti": LETTI})
+          "norme": norme, "escludi_abrogati": bool(escludi_abrogati), "letti": LETTI})
     filtri = {"dal_anno": dal_anno, "al_anno": al_anno, "prefissi": prefissi,
-              "escludi_abrogati": bool(escludi_abrogati)}
+              "norme": norme, "escludi_abrogati": bool(escludi_abrogati)}
     frammenti = _QUERY.submit(_frammenti, query, limite * 3, True, **filtri)
     righe = _intreccia(commi.result(), frammenti.result())
 
@@ -345,8 +351,9 @@ PESO_LESSICALE = 0.75
 # rubrica - come cerca un giurista - era possibile solo dal ramo lessicale.
 INDICE_RUBRICHE = "rubriche_vettoriale"
 
+# Le risalite partono da `node` e `score`, i candidati che danno _candidati():
+# i vicini dall'indice o, dentro un atto, il confronto con tutti i suoi nodi.
 RISALITA_COMMI = """
-CALL db.index.vector.queryNodes($indice, $k, $vettore) YIELD node, score
 MATCH (art:Articolo)-[:HA_COMMA]->(node)
 MATCH (norma:Norma)-[:HA_ARTICOLO]->(art)
 // Un nodo senza testo non e' un risultato. 28 :Articolo esistono come sola
@@ -358,6 +365,7 @@ WHERE node.testo IS NOT NULL AND trim(node.testo) <> ''
   AND ($dal_anno IS NULL OR norma.anno >= $dal_anno)
   AND ($al_anno IS NULL OR norma.anno <= $al_anno)
   AND ($prefissi IS NULL OR split(norma.id, '-')[0] IN $prefissi)
+  AND ($norme IS NULL OR norma.id IN $norme)
   AND (NOT $escludi_abrogati OR NOT (coalesce(norma.abrogata, false)
        OR coalesce(node.abrogato, false) OR coalesce(art.abrogato, false)))
 RETURN norma.id AS normaId, norma.titolo AS normaTitolo, norma.anno AS anno,
@@ -379,7 +387,7 @@ ORDER BY score DESC
 """
 
 RISALITA_RUBRICHE = """
-CALL db.index.vector.queryNodes($indice, $k, $vettore) YIELD node AS art, score
+WITH node AS art, score
 MATCH (norma:Norma)-[:HA_ARTICOLO]->(art)
 // Un nodo senza testo non e' un risultato. 28 :Articolo esistono come sola
 // intestazione: negli Allegati dei decreti sulle violazioni amministrative
@@ -390,6 +398,7 @@ WHERE art.testo IS NOT NULL AND trim(art.testo) <> ''
   AND ($dal_anno IS NULL OR norma.anno >= $dal_anno)
   AND ($al_anno IS NULL OR norma.anno <= $al_anno)
   AND ($prefissi IS NULL OR split(norma.id, '-')[0] IN $prefissi)
+  AND ($norme IS NULL OR norma.id IN $norme)
   AND (NOT $escludi_abrogati OR NOT (coalesce(norma.abrogata, false)
        OR coalesce(art.abrogato, false)))
 RETURN norma.id AS normaId, norma.titolo AS normaTitolo, norma.anno AS anno,
@@ -424,6 +433,7 @@ MATCH (norma:Norma)-[:HA_ARTICOLO]->(art)
 WHERE ($dal_anno IS NULL OR norma.anno >= $dal_anno)
   AND ($al_anno IS NULL OR norma.anno <= $al_anno)
   AND ($prefissi IS NULL OR split(norma.id, '-')[0] IN $prefissi)
+  AND ($norme IS NULL OR norma.id IN $norme)
   AND (NOT $escludi_abrogati OR NOT (coalesce(norma.abrogata, false)
        OR coalesce(node.abrogato, false) OR coalesce(art.abrogato, false)))
 RETURN norma.id AS normaId, norma.titolo AS normaTitolo, norma.anno AS anno,
@@ -445,11 +455,48 @@ RETURN norma.id AS normaId, norma.titolo AS normaTitolo, norma.anno AS anno,
        score AS punteggio
 ORDER BY score DESC
 """
-RISALITA_FRAMMENTI = ("CALL db.index.vector.queryNodes($indice, $k, $vettore) "
-                      "YIELD node AS fr, score" + FRAMMENTO_AL_COMMA)
+RISALITA_FRAMMENTI = "WITH node AS fr, score" + FRAMMENTO_AL_COMMA
 LESSICALE_FRAMMENTI = ("CALL db.index.fulltext.queryNodes('" + INDICE_TESTO_FRAMMENTI
                        + "', $query) YIELD node AS fr, score" + FRAMMENTO_AL_COMMA
                        + " LIMIT $ampio")
+
+
+# Da dove vengono i candidati del ramo semantico: su tutto l'archivio
+# dall'indice vettoriale; dentro un atto (cerca_testo con norma_id)
+# confrontando la domanda con ciascuno dei suoi commi, rubriche e frammenti.
+#
+# Dentro un atto l'indice non serve. Restituisce i k vicini di tutto
+# l'archivio PRIMA che il filtro scarti, e fra le poche decine di passi piu'
+# simili alla domanda, su quasi 180.000 commi, quelli di un atto di dieci articoli
+# non ci sono quasi mai: la ricerca nell'atto sarebbe uscita vuota proprio
+# quando l'atto contiene la risposta. I commi di un atto sono al piu' qualche
+# migliaio (1.957 il DC-61-2024, il piu' grosso; 916 il Codice Penale), e
+# confrontarli tutti costava, misurato l'08/12/2026, fra 30 e 250 ms a cache
+# calda e fino a due secondi la prima volta; i tre confronti girano in
+# parallelo. In cambio il confronto e' esatto, dove l'indice e' approssimato,
+# e il punteggio e' lo stesso dell'indice (il coseno, verificato sui primi
+# vicini), quindi commi e frammenti restano confrontabili in _intreccia().
+DALL_INDICE = "CALL db.index.vector.queryNodes($indice, $k, $vettore) YIELD node, score\n"
+
+
+def _nell_atto(percorso):
+    """I $k nodi di `percorso` piu' vicini alla domanda, negli atti di $norme."""
+    return ("MATCH (atto:Norma) WHERE atto.id IN $norme\n"
+            f"MATCH (atto)-[:HA_ARTICOLO]->{percorso}\n"
+            "WHERE node.embedding IS NOT NULL\n"
+            "WITH node, vector.similarity.cosine(node.embedding, $vettore) AS score\n"
+            "ORDER BY score DESC LIMIT $k\n")
+
+
+NELL_ATTO = {
+    INDICE_VETTORIALE: _nell_atto("(:Articolo)-[:HA_COMMA]->(node:Comma)"),
+    INDICE_RUBRICHE: _nell_atto("(node:Articolo)"),
+    INDICE_FRAMMENTI: _nell_atto("(:Articolo)-[:HA_COMMA]->(:Comma)-[:HA_FRAMMENTO]->(node:Frammento)"),
+}
+
+
+def _candidati(indice, norme):
+    return NELL_ATTO[indice] if norme else DALL_INDICE
 
 
 def _intreccia(commi, frammenti):
@@ -509,7 +556,7 @@ def _frammenti(query_o_vettore, k, lessicale, **filtri):
         if lessicale:
             return grafo().query(LESSICALE_FRAMMENTI, {
                 "query": _lucene(query_o_vettore), "ampio": k, **filtri})
-        return grafo().query(RISALITA_FRAMMENTI, {
+        return grafo().query(_candidati(INDICE_FRAMMENTI, filtri.get("norme")) + RISALITA_FRAMMENTI, {
             "indice": INDICE_FRAMMENTI, "k": k, "vettore": query_o_vettore, **filtri})
     except Exception:
         return []
@@ -540,16 +587,18 @@ AMPIEZZA_FILTRATA = 8
 
 
 def _semantico(query, limite, dal_anno=None, al_anno=None, prefissi=None,
-               escludi_abrogati=False):
+               escludi_abrogati=False, norme=None):
     """I due indici vettoriali fusi in una lista sola. None se non disponibili."""
     vettore = _vettore_domanda(query)
     if vettore is None:
         return None
+    # `norme` non allarga: dentro un atto i candidati sono gia' tutti suoi
+    # (vedi _candidati), e gli altri filtri scartano dopo, come con l'indice.
     filtrato = any(v is not None for v in (dal_anno, al_anno, prefissi)) or escludi_abrogati
     k = limite * AMPIEZZA_FILTRATA if filtrato else limite
     filtri = {"dal_anno": dal_anno, "al_anno": al_anno, "prefissi": prefissi,
-              "escludi_abrogati": bool(escludi_abrogati)}
-    futuri = [_QUERY.submit(grafo().query, risalita, {
+              "norme": norme, "escludi_abrogati": bool(escludi_abrogati)}
+    futuri = [_QUERY.submit(grafo().query, _candidati(indice, norme) + risalita, {
                   "indice": indice, "k": k, "vettore": vettore, "letti": LETTI, **filtri})
               for indice, risalita in ((INDICE_VETTORIALE, RISALITA_COMMI),
                                        (INDICE_RUBRICHE, RISALITA_RUBRICHE))]
@@ -1595,6 +1644,35 @@ assert _prefissi(["l", " DD "]) == (["DD", "L"], None)
 assert _prefissi(["LEGGE"])[1] is not None
 
 
+def _atti_della_ricerca(norma_id):
+    """(gli id in cui cercare o None, errore o None) per cerca_testo(norma_id=...).
+
+    L'atto e i suoi gemelli (vedi _gemelli): il testo coordinato e la legge che
+    coordina, il decreto e la sua ratifica. Le modifiche posteriori ne toccano
+    uno solo, e il testo di oggi sta spesso nell'altro: sulla L. 47/2006 il
+    collegio sindacale si legge aggiornato nel DD-46-2011, che la coordina.
+
+    Un id sbagliato, o un atto di cui l'archivio non ha il testo, non diventa
+    una ricerca senza risultati: l'agente ne concluderebbe che l'atto non
+    tratta la materia.
+    """
+    norma_id = (norma_id or "").strip()
+    atti = [norma_id] + _gemelli([norma_id]).get(norma_id, [])
+    righe = grafo().query("""
+        UNWIND $ids AS id
+        MATCH (n:Norma {id: id})
+        RETURN n.id AS id, COUNT { (n)-[:HA_ARTICOLO]->() } AS articoli
+    """, {"ids": atti})
+    if not any(r["id"] == norma_id for r in righe):
+        return None, (f"Norma '{norma_id}' non trovata. Usa trova_norma() per "
+                      f"individuarla, o cerca senza norma_id.")
+    if not sum(r["articoli"] for r in righe):
+        return None, (f"L'archivio non ha il testo di '{norma_id}': l'atto compare "
+                      f"solo perche' citato da altri. Cerca senza norma_id; chi lo "
+                      f"richiama lo dice chi_cita().")
+    return atti, None
+
+
 # 4 risultati e non 8: ogni risultato resta nel contesto e si rilegge a ogni
 # giro successivo, e i risultati di questo strumento sono la voce piu' grossa
 # del costo di una domanda - il 71% su una consultazione reale del 22/09 (10
@@ -1602,7 +1680,7 @@ assert _prefissi(["LEGGE"])[1] is not None
 @tool
 def cerca_testo(query: str, limite: int = 4, dal_anno: int | None = None,
                 al_anno: int | None = None, tipi: list[str] | None = None,
-                escludi_abrogati: bool = False) -> dict:
+                escludi_abrogati: bool = False, norma_id: str | None = None) -> dict:
     """Cerca nel testo della normativa in archivio.
 
     E' lo strumento da usare per primo su qualunque domanda di merito
@@ -1679,6 +1757,14 @@ def cerca_testo(query: str, limite: int = 4, dal_anno: int | None = None,
     Args:
         query: cosa cercare, es. "vincoli alla edificazione in zona agricola"
         limite: quanti risultati restituire (default 4, alzalo se la materia e' ampia)
+        norma_id: opzionale, cerca solo dentro quell'atto, es. "L-17-1974" (il
+            Codice Penale). Usalo quando la domanda nomina l'atto o l'hai gia'
+            individuato: trova il punto giusto anche in un codice di centinaia
+            di articoli, e le definizioni di una legge ("cosa intende la L.
+            42/2010 per Autorita' giudiziaria"). Comprende il testo coordinato
+            e la legge che coordina, il decreto e la sua ratifica. Le modifiche
+            venute dopo stanno in altri atti: le portano i campi di vigenza dei
+            risultati, che vanno letti come sempre.
         dal_anno: opzionale, scarta le norme anteriori a quell'anno. Utile per
             cercare la disciplina piu' recente su una materia gia' individuata.
         al_anno: opzionale, scarta le norme posteriori a quell'anno. Serve per le
@@ -1699,9 +1785,14 @@ def cerca_testo(query: str, limite: int = 4, dal_anno: int | None = None,
     prefissi, errore = _prefissi(tipi)
     if errore:
         return {"errore": errore}
+    norme = None
+    if norma_id:
+        norme, errore = _atti_della_ricerca(norma_id)
+        if errore:
+            return {"errore": errore}
     limite = max(1, min(int(limite or 4), LIMITE_MASSIMO))
     filtri = {"dal_anno": dal_anno, "al_anno": al_anno, "prefissi": prefissi,
-              "escludi_abrogati": escludi_abrogati}
+              "norme": norme, "escludi_abrogati": escludi_abrogati}
     ramo_lessicale = _RAMI.submit(_full_text, query, limite * AMPIEZZA, **filtri)
     semantici = _semantico(query, limite * AMPIEZZA, **filtri)
     lessicali = ramo_lessicale.result()
@@ -1736,7 +1827,9 @@ def cerca_testo(query: str, limite: int = 4, dal_anno: int | None = None,
 
     if not righe:
         return {"risultati": [], "quanti": 0, "ricerca": modo,
-                "nota": "Nessun comma trovato. Prova sinonimi o termini piu' generali."}
+                "nota": "Nessun comma trovato. Prova sinonimi o termini piu' generali."
+                        + (" Con norma_id la ricerca resta dentro l'atto: gli altri "
+                           "filtri, insieme, possono non lasciare nulla." if norme else "")}
     return {"risultati": _compatta(righe), "quanti": len(righe), "ricerca": modo}
 
 
