@@ -390,7 +390,7 @@ identità, stato, password e richieste di demo.
 | Rotta | Accesso | Cosa fa |
 |---|---|---|
 | `GET /salute` | pubblica | "Sono vivo", per il load balancer e il controllo di Route 53. Non interroga Neo4j di proposito: un singhiozzo del database non deve far ricreare i container. |
-| `GET /stato` | pubblica | Conteggi del grafo, con una cache di 60 secondi. |
+| `GET /stato` | pubblica | Conteggi del grafo, con una cache di 60 secondi. L'interfaccia non li mostra. |
 | `GET /documenti/...` | pubblica | Il PDF originale dal portale (sono atti pubblici). |
 | `POST /chat` | con accesso | La consultazione, in SSE. |
 | `GET /conversazioni` | con accesso | Lo storico dell'utente e i suoi consumi. |
@@ -459,7 +459,8 @@ CloudFront.
 | `App.tsx` | Presentazione per chi non è dentro, poi la chat. |
 | `auth/cognito.ts` | Accesso con email e password direttamente sull'API di Cognito (`USER_PASSWORD_AUTH`), rinnovo del token, primo accesso con cambio password. I token stanno nel `localStorage`. |
 | `hooks/useChat.ts` | Manda la domanda a `/chat` e legge gli eventi SSE. |
-| `hooks/useConversazioni.ts` | Storico e contatori di consumo. |
+| `hooks/useConversazioni.ts` | Storico e contatori di consumo. Una consultazione dello storico si scarica già al passaggio del puntatore, così al clic è quasi sempre pronta. |
+| `components/MessageList.tsx` | La consultazione sullo schermo: si rimonta a ogni cambio, si posiziona prima di essere disegnata e segue la risposta solo se l'occhio era in fondo. |
 | `components/MessageItem.tsx` | La risposta: Markdown con `marked`, ripulito con DOMPurify, e citazioni cliccabili. |
 | `citazioni.ts` | Trasforma i marcatori in link, scartando quelli senza fonte. |
 | `components/ThinkingTrail.tsx`, `Avanzamento.tsx` | Il percorso della consultazione, dal vivo. |

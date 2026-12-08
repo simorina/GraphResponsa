@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { LogOut, ArrowUpRight, ChevronUp, Moon, Sun } from 'lucide-react';
 import { useTema } from '../tema';
-import type { StatsState } from '../types';
 import type { VoceConversazione, Consumi, Profilo } from '../hooks/useConversazioni';
 import { Sigillo } from './Sigillo';
 import { IconaPannello, IconaPenna, IconaPiu } from './Icone';
@@ -63,15 +62,20 @@ interface SidebarProps {
   onToggle: () => void;
   onNewChat: () => void;
   conversazioneAperta: string | null;
+  /** La consultazione che si sta scaricando: si segna gia' come aperta. */
+  inApertura: string | null;
   onApri: (id: string) => void;
+  /** Il puntatore si e' fermato su una voce: la si puo' scaricare in anticipo. */
+  onPrecarica: (id: string) => void;
   voci: VoceConversazione[];
   consumi: Consumi | null;
   utente: Profilo | null;
   caricando: boolean;
-  stats: StatsState;
 }
 
-const nf = new Intl.NumberFormat('it-IT');
+/** Quanto il puntatore deve fermarsi su una voce perche' la si precarichi:
+ *  attraversare la lista per andare altrove non deve scaricarla tutta. */
+const INTENZIONE = 90;
 
 /** "oggi", "ieri", "12 mar" - una data intera occupa spazio e non aggiunge nulla. */
 function quando(iso: string): string {
@@ -89,14 +93,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggle,
   onNewChat,
   conversazioneAperta,
+  inApertura,
   onApri,
+  onPrecarica,
   voci,
   consumi,
   utente,
   caricando,
-  stats,
 }) => {
-  const d = stats.fase === 'pronto' ? stats.dati : null;
+  const intenzione = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(intenzione.current), []);
+  // Al clic il precarico in attesa non serve piu': l'apertura scarica gia'.
+  const lascia = () => window.clearTimeout(intenzione.current);
+  const sosta = (id: string) => {
+    lascia();
+    intenzione.current = window.setTimeout(() => onPrecarica(id), INTENZIONE);
+  };
 
   // L'orologio avanza da solo: il server manda l'istante dell'azzeramento, non
   // quanto manca, perche' una durata calcolata la' invecchia mentre si guarda
@@ -208,11 +220,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <p className="mb-1.5 px-2 text-[13px] font-medium text-ink-3 md:hidden">Recenti</p>
               <ul className="space-y-0.5">
               {voci.map((v, i) => {
-                const attiva = v.conversazione === conversazioneAperta;
+                // Segnata subito, al clic, e non quando la consultazione e'
+                // arrivata: il gesto ha una risposta immediata.
+                const attiva = v.conversazione === (inApertura ?? conversazioneAperta);
                 return (
                   <li key={v.conversazione}>
                     <button
-                      onClick={() => onApri(v.conversazione)}
+                      onClick={() => {
+                        lascia();
+                        onApri(v.conversazione);
+                      }}
+                      onPointerEnter={() => sosta(v.conversazione)}
+                      onPointerLeave={lascia}
+                      onFocus={() => sosta(v.conversazione)}
                       className={`slide-in group flex w-full flex-col gap-0.5 rounded-xl px-3 py-2 text-left transition-colors duration-200 max-md:border-l-0 max-md:px-2 max-md:py-2.5 ${
                         attiva
                           ? 'border-l-[3px] border-azzurro bg-canvas shadow-[0_1px_3px_rgba(12,27,38,0.08)] max-md:bg-raise max-md:shadow-none'
@@ -265,25 +285,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               />
             </div>
           )}
-
-          <div className="mb-3 space-y-[3px]">
-            {[
-              ['Norme', d?.conTesto],
-              ['Articoli', d?.articoli],
-              ['Commi', d?.commi],
-            ].map(([voce, val]) => (
-              <div key={voce as string} className="flex items-baseline justify-between gap-3">
-                <span className="text-[12px] text-ink-3">{voce}</span>
-                {val == null ? (
-                  <span className="skeleton h-[10px] w-11" />
-                ) : (
-                  <span className="font-mono text-[12px] tabular-nums text-ink-2">
-                    {nf.format(val as number)}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
 
           <a
             href="https://www.consigliograndeegenerale.sm"

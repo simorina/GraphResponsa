@@ -233,7 +233,7 @@ const Consultazione = memo(function Consultazione() {
           return (
             <li
               key={l.testo}
-              className={`flex items-center gap-2.5 text-[12.5px] transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+              className={`flex items-center gap-2.5 text-[12.5px] transition-[opacity,translate] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                 passo > i ? 'translate-y-0 opacity-100' : 'translate-y-1 opacity-0'
               }`}
             >
@@ -248,7 +248,7 @@ const Consultazione = memo(function Consultazione() {
 
       {/* La risposta */}
       <div
-        className={`mt-4 border-t border-line pt-4 transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`mt-4 border-t border-line pt-4 transition-[opacity,translate] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           passo === 4 ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0'
         }`}
         aria-live="polite"

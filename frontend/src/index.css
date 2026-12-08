@@ -245,18 +245,9 @@ body {
   from { opacity: 0; transform: translate3d(-8px, 0, 0); }
   to   { opacity: 1; transform: none; }
 }
-@keyframes drawer-in {
-  from { opacity: 0; transform: translate3d(24px, 0, 0); }
-  to   { opacity: 1; transform: none; }
-}
-@keyframes veil-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes shimmer {
   0%   { transform: translate3d(-100%, 0, 0); }
   100% { transform: translate3d(100%, 0, 0); }
-}
-@keyframes breathe {
-  0%, 100% { opacity: 0.4; transform: scale(1); }
-  50%      { opacity: 1;   transform: scale(1.35); }
 }
 
 .rise {
@@ -269,18 +260,49 @@ body {
   animation: slide-in 0.45s var(--ease-out-expo) forwards;
   animation-delay: calc(var(--i, 0) * 55ms);
 }
-.drawer-in { animation: drawer-in 0.4s var(--ease-out-expo) both; }
 
-/* Su telefono il pannello della fonte non entra di lato ma sale dal basso,
-   come i fogli di sistema: la mano sta in basso, e da li' si chiude. */
-@keyframes foglio-in {
-  from { opacity: 0; transform: translate3d(0, 24px, 0); }
-  to   { opacity: 1; transform: none; }
+/* ── Il pannello della fonte ─────────────────────────────────────
+   Entra ed esce dal suo bordo, coi tempi della barra laterale. Sul telefono
+   e' un foglio che sale dal basso, come quelli di sistema: la mano sta in
+   basso, e da li' lo si chiude trascinandolo. Da sm in su entra da destra.
+   Prima usciva in un fotogramma, perche' chiuderlo lo smontava subito.
+
+   Le entrate non tengono lo stato finale (fill backwards). Con "both"
+   l'animazione finita continuava a imporre transform: none, che vince sullo
+   stile in linea, e il foglio trascinato non seguiva il dito. */
+@keyframes foglio-in { from { transform: translate3d(0, 100%, 0); } }
+@keyframes foglio-out {
+  from { transform: translate3d(0, var(--lasciato, 0px), 0); }
+  to   { transform: translate3d(0, 100%, 0); }
 }
-.foglio-in { animation: foglio-in 0.34s var(--ease-out-expo) both; }
-.veil-in { animation: veil-in 0.25s ease-out both; }
+@keyframes pannello-in  { from { transform: translate3d(100%, 0, 0); } }
+@keyframes pannello-out { to   { transform: translate3d(100%, 0, 0); } }
+@keyframes veil-in  { from { opacity: 0; } }
+@keyframes veil-out { to   { opacity: 0; } }
 
-.pulse-dot { animation: breathe 2.6s ease-in-out infinite; }
+.fonte-entra { animation: foglio-in 0.46s var(--ease-cassetto) backwards; }
+.fonte-esce  { animation: foglio-out 0.34s var(--ease-cassetto) forwards; }
+@media (min-width: 640px) {
+  .fonte-entra { animation-name: pannello-in; }
+  .fonte-esce  { animation-name: pannello-out; }
+}
+/* Lasciato a meta' strada, il foglio torna su scivolando invece di saltare. */
+@media (max-width: 639px) {
+  .fonte-foglio { transition: transform 0.36s var(--ease-cassetto); }
+}
+.veil-in  { animation: veil-in 0.46s var(--ease-cassetto) backwards; }
+.veil-out { animation: veil-out 0.34s var(--ease-cassetto) forwards; }
+
+/* ── Il cambio di consultazione ──────────────────────────────────
+   Una consultazione aperta dallo storico entra tutta insieme, senza
+   cascata: e' una pagina che torna, non un testo che arriva. I messaggi
+   arrivati dopo l'apertura salgono al loro posto, la risposta un attimo
+   dopo la domanda. */
+@keyframes vista-in     { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
+@keyframes messaggio-in { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
+.vista-in     { animation: vista-in 0.4s var(--ease-out-expo) backwards; }
+.messaggio-in { animation: messaggio-in 0.46s var(--ease-out-expo) backwards; }
+.messaggio-in.risposta { animation-delay: 90ms; }
 
 /* ── Lo stato della consultazione in corso ───────────────────────
    Tre segnali, ognuno con un compito: il battito dice che qualcosa sta
@@ -560,6 +582,7 @@ body {
      pannello prima di comparire: senza movimento non c'e' niente da
      aspettare. */
   .cassetto-contenuto, .ritorno-pannello, .ritorno-pannello > * { transition-delay: 0s !important; }
+  .messaggio-in.risposta { animation-delay: 0s; }
   .testo-vivo { animation: none; -webkit-text-fill-color: currentColor; background: none; }
   .traccia { stroke-dasharray: none; }
 }

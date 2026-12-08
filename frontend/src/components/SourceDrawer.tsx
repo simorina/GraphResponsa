@@ -28,11 +28,31 @@ function urlDocumento(source: Fonte): string {
 const SOGLIA_CHIUSURA = 104;
 /** Oltre questa velocita' (px al millisecondo) basta il gesto, non la distanza. */
 const SCATTO = 0.55;
+/** Quanto dura l'uscita: .fonte-esce e .veil-out in index.css. */
+const USCITA = 340;
 
-export const SourceDrawer: React.FC<SourceDrawerProps> = ({ source, onClose }) => {
+export const SourceDrawer: React.FC<SourceDrawerProps> = ({ source: aperta, onClose }) => {
   // Quanto il foglio e' stato tirato giu'. null = nessuno lo sta toccando.
   const [tirato, setTirato] = useState<number | null>(null);
   const presa = useRef({ da: 0, quando: 0 });
+
+  // La fonte sullo schermo, che resta montata anche mentre esce: prima
+  // chiudere la smontava subito, e il pannello entrato scivolando spariva in
+  // un fotogramma. `aperta` e' quella che la pagina vuole aperta.
+  const [mostrata, setMostrata] = useState<Fonte | null>(aperta);
+  // Dove il dito ha lasciato il foglio: l'uscita riparte da li'.
+  const [lasciato, setLasciato] = useState(0);
+  if (aperta && aperta !== mostrata) {
+    setMostrata(aperta);
+    setLasciato(0);
+  }
+  const esce = !aperta && mostrata !== null;
+
+  useEffect(() => {
+    if (!esce) return;
+    const t = window.setTimeout(() => setMostrata(null), USCITA);
+    return () => window.clearTimeout(t);
+  }, [esce]);
 
   const inizia = useCallback((e: React.PointerEvent) => {
     // Solo dove il foglio sale dal basso: da sm in su e' un pannello laterale
@@ -55,39 +75,48 @@ export const SourceDrawer: React.FC<SourceDrawerProps> = ({ source, onClose }) =
     const dy = e.clientY - presa.current.da;
     const velocita = dy / Math.max(1, e.timeStamp - presa.current.quando);
     setTirato(null);
-    if (dy > SOGLIA_CHIUSURA || velocita > SCATTO) onClose();
+    // Sotto la soglia il foglio torna su con la transizione di .fonte-foglio;
+    // oltre, esce verso il basso partendo da dove e' stato lasciato.
+    if (dy > SOGLIA_CHIUSURA || velocita > SCATTO) {
+      setLasciato(Math.max(0, dy));
+      onClose();
+    }
   }, [tirato, onClose]);
 
-  useChiusuraIndietro(!!source, onClose);
+  useChiusuraIndietro(!!aperta, onClose);
 
   useEffect(() => {
-    if (!source) return;
+    if (!aperta) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [source, onClose]);
+  }, [aperta, onClose]);
 
-  if (!source) return null;
+  if (!mostrata) return null;
+  const source = mostrata;
 
   return (
     <>
       <button
         aria-label="Chiudi la fonte"
         onClick={onClose}
-        className="veil-in fixed inset-0 z-40 bg-velo/20 backdrop-blur-[2px] max-md:bg-velo/45 max-md:backdrop-blur-none"
+        tabIndex={esce ? -1 : undefined}
+        className={`${esce ? 'veil-out pointer-events-none' : 'veil-in'} fixed inset-0 z-40 bg-velo/20 backdrop-blur-[2px] max-md:bg-velo/45 max-md:backdrop-blur-none`}
       />
 
       <aside
         role="dialog"
         aria-modal="true"
-        style={tirato === null
-          ? undefined
-          // Solo transform: e' l'unica proprieta' che il browser sposta sulla
-          // scheda grafica senza ridisegnare il foglio a ogni pixel.
-          : { transform: `translate3d(0, ${Math.max(0, tirato)}px, 0)`, transition: 'none' }}
-        className="foglio-in fixed inset-x-0 bottom-0 top-auto z-50 flex max-h-[88dvh] flex-col rounded-t-[26px] border-t border-line-2 bg-canvas shadow-[0_-18px_50px_-28px_rgba(16,33,45,0.35)] sm:drawer-in sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-full sm:max-w-lg sm:rounded-none sm:border-l sm:border-t-0 sm:shadow-[-20px_0_50px_-28px_rgba(16,33,45,0.28)]"
+        style={esce
+          ? { ['--lasciato' as string]: `${lasciato}px` }
+          : tirato === null
+            ? undefined
+            // Solo transform: e' l'unica proprieta' che il browser sposta sulla
+            // scheda grafica senza ridisegnare il foglio a ogni pixel.
+            : { transform: `translate3d(0, ${Math.max(0, tirato)}px, 0)`, transition: 'none' }}
+        className={`${esce ? 'fonte-esce pointer-events-none' : 'fonte-entra'} fonte-foglio fixed inset-x-0 bottom-0 top-auto z-50 flex max-h-[88dvh] flex-col rounded-t-[26px] border-t border-line-2 bg-canvas shadow-[0_-18px_50px_-28px_rgba(16,33,45,0.35)] sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-full sm:max-w-lg sm:rounded-none sm:border-l sm:border-t-0 sm:shadow-[-20px_0_50px_-28px_rgba(16,33,45,0.28)]`}
       >
         {/* La presa e' la fascia, non il cordoncino: un bersaglio da 4px non
             si prende col pollice. touch-action: none dice al browser di non

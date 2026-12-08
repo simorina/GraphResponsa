@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Accesso } from './components/Accesso';
 import { Presentazione } from './components/Presentazione';
 import { autenticato, configurato, token } from './auth/cognito';
@@ -9,10 +9,10 @@ import { SourceDrawer } from './components/SourceDrawer';
 import { useChat } from './hooks/useChat';
 import { useChiusuraIndietro, useSchermoStretto } from './hooks/useMobile';
 import { mostraTema, temaSalvato } from './tema';
-import { useConversazioni, caricaConversazione } from './hooks/useConversazioni';
+import { useConversazioni, caricaConversazione, precaricaConversazione } from './hooks/useConversazioni';
 import { Sigillo } from './components/Sigillo';
 import { IconaPannello, IconaPenna } from './components/Icone';
-import type { StatsState, Fonte } from './types';
+import type { Fonte } from './types';
 
 type Sessione = 'verifica' | 'dentro' | 'fuori';
 
@@ -51,8 +51,18 @@ export function App() {
   // quando serve. Prima si partiva aperti ovunque, e la prima cosa da fare
   // entrando da telefono era chiuderla.
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
-  const [stats, setStats] = useState<StatsState>({ fase: 'attesa' });
   const [fonteAperta, setFonteAperta] = useState<Fonte | null>(null);
+  // Cresce a ogni consultazione aperta o cominciata: la lista dei messaggi si
+  // rimonta ed entra (vedi MessageList).
+  const [vista, setVista] = useState(0);
+  // La consultazione dello storico che si sta scaricando: la barra la segna
+  // gia' come aperta, e la pagina di prima si fa da parte.
+  const [inApertura, setInApertura] = useState<string | null>(null);
+  // Conta solo l'ultima apertura chiesta. Senza, con due clic in fila
+  // compariva la consultazione arrivata per ultima dal server, non quella
+  // scelta per ultima; e una lenta ad arrivare poteva prendere il posto di
+  // una nuova appena cominciata.
+  const ultimaRichiesta = useRef(0);
   const [sessione, setSessione] = useState<Sessione>('verifica');
   const [accessoAperto, apriAccesso] = useAccessoAperto();
   // Le nuove consultazioni partite dalla testata: fanno ripartire la penna.
@@ -114,18 +124,6 @@ export function App() {
     else if (sessione === 'dentro') mostraTema(temaSalvato());
   }, [sessione]);
 
-  useEffect(() => {
-    if (sessione !== 'dentro') return;
-    const ctrl = new AbortController();
-    fetch('/stato', { signal: ctrl.signal })
-      .then((r) => r.json())
-      .then((d) => setStats(d?.ok ? { fase: 'pronto', dati: d } : { fase: 'errore' }))
-      .catch((e) => {
-        if (e.name !== 'AbortError') setStats({ fase: 'errore' });
-      });
-    return () => ctrl.abort();
-  }, [sessione]);
-
   // Lo storico si rilegge quando una consultazione finisce: e' l'unico momento
   // in cui puo' essere cambiato. Un aggiornamento a intervalli sarebbe traffico
   // per niente.
@@ -134,25 +132,51 @@ export function App() {
   }, [sessione, loading, ricarica]);
 
   const apri = useCallback(async (id: string) => {
+    // Sul telefono il cassetto si chiude al tocco, non a consultazione
+    // arrivata: il gesto ha subito una risposta, e la consultazione arriva
+    // mentre il cassetto esce.
+    if (stretto) setSidebarOpen(false);
+    // Quella gia' sullo schermo non si ricarica: rimontarla la faceva solo
+    // lampeggiare.
+    if (id === conversazione && messages.length > 0) return;
+    const mia = ++ultimaRichiesta.current;
+    setInApertura(id);
     try {
-      apriConversazione(id, await caricaConversazione(id));
-      if (stretto) setSidebarOpen(false);
+      const messaggi = await caricaConversazione(id);
+      if (mia !== ultimaRichiesta.current) return;
+      apriConversazione(id, messaggi);
+      setVista((v) => v + 1);
     } catch {
       /* una consultazione non ricostruibile non deve rompere la pagina */
+    } finally {
+      if (mia === ultimaRichiesta.current) setInApertura(null);
     }
-  }, [apriConversazione, stretto]);
+  }, [apriConversazione, stretto, conversazione, messages.length]);
+
+  // Al passaggio sulla voce dello storico la consultazione si scarica in
+  // anticipo (vedi precaricaConversazione); quella aperta no.
+  const precarica = useCallback((id: string) => {
+    if (id !== conversazione) precaricaConversazione(id);
+  }, [conversazione]);
 
   const chiudiSidebarSuMobile = useCallback(() => {
     if (stretto) setSidebarOpen(false);
   }, [stretto]);
 
+  const ricomincia = useCallback(() => {
+    ultimaRichiesta.current++; // un'apertura ancora in viaggio non deve arrivare
+    setInApertura(null);
+    resetChat();
+    setVista((v) => v + 1);
+  }, [resetChat]);
+
   // Sul telefono la nuova consultazione chiude anche il cassetto, come
   // l'apertura di una vecchia: prima il cassetto restava aperto sopra la
   // pagina vuota, e andava chiuso a mano per cominciare a scrivere.
   const nuovaConsultazione = useCallback(() => {
-    resetChat();
+    ricomincia();
     chiudiSidebarSuMobile();
-  }, [resetChat, chiudiSidebarSuMobile]);
+  }, [ricomincia, chiudiSidebarSuMobile]);
 
   // Il tasto indietro chiude il pannello che copre la chat, e solo quando la
   // copre davvero: da tablet in su sta accanto e non c'e' nulla da chiudere.
@@ -189,12 +213,13 @@ export function App() {
         onToggle={() => setSidebarOpen((v) => !v)}
         onNewChat={nuovaConsultazione}
         conversazioneAperta={conversazione || null}
+        inApertura={inApertura}
         onApri={apri}
+        onPrecarica={precarica}
         voci={storico.fase === 'pronto' ? storico.voci : []}
         consumi={storico.fase === 'pronto' ? storico.consumi : null}
         utente={storico.fase === 'pronto' ? storico.utente : null}
         caricando={storico.fase === 'attesa'}
-        stats={stats}
       />
 
       {/* Il velo resta montato e sfuma nei due sensi, coi tempi del
@@ -253,9 +278,10 @@ export function App() {
             </div>
 
             {/* Su schermo largo, di cosa si sta parlando: con piu' consultazioni
-                aperte nella giornata, e' la prima cosa che si cerca. */}
+                aperte nella giornata, e' la prima cosa che si cerca. Cambia
+                insieme alla pagina, con la chiave della vista. */}
             {messages.length > 0 && (
-              <span className="hidden min-w-0 truncate text-[14px] font-medium text-ink md:block" title={sessionTitle}>
+              <span key={vista} className="frase-in hidden min-w-0 truncate text-[14px] font-medium text-ink md:block" title={sessionTitle}>
                 {sessionTitle}
               </span>
             )}
@@ -264,23 +290,23 @@ export function App() {
 
           <div className="flex min-w-0 items-center justify-center gap-2 md:hidden">
             {messages.length > 0 ? (
-              <span className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink" title={sessionTitle}>
+              <span key={`titolo-${vista}`} className="frase-in truncate text-[15px] font-semibold tracking-[-0.01em] text-ink" title={sessionTitle}>
                 {sessionTitle}
               </span>
             ) : (
-              <>
+              <span key={`nome-${vista}`} className="frase-in flex items-center gap-2">
                 <Sigillo className="h-[18px] w-[18px]" />
                 <span className="text-[15.5px] font-semibold tracking-[-0.015em] text-ink">
                   Responsa
                 </span>
-              </>
+              </span>
             )}
           </div>
 
           <button
             onClick={() => {
               setBattute((n) => n + 1);
-              resetChat();
+              ricomincia();
             }}
             className="nuova -mr-1.5 flex h-11 w-11 items-center justify-center justify-self-end rounded-lg text-ink-2 transition-colors duration-200 hover:bg-panel hover:text-ink active:translate-y-px md:hidden"
             title="Nuova consultazione"
@@ -300,6 +326,8 @@ export function App() {
           loading={loading}
           conversazione={conversazione || null}
           nomeUtente={storico.fase === 'pronto' ? storico.utente?.nome ?? null : null}
+          vista={vista}
+          attesa={inApertura !== null}
         />
 
         <InputBar
@@ -308,7 +336,6 @@ export function App() {
           onSubmit={() => sendMessage()}
           onStop={stopGeneration}
           loading={loading}
-          stats={stats}
         />
       </main>
 

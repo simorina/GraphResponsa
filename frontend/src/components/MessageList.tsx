@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { Message, Fonte } from '../types';
 import { MessageItem } from './MessageItem';
@@ -12,7 +12,63 @@ interface MessageListProps {
   conversazione: string | null;
   /** Il nome di chi consulta, per il saluto della pagina vuota. */
   nomeUtente?: string | null;
+  /** Cresce a ogni consultazione aperta o cominciata. */
+  vista: number;
+  /** Una consultazione dello storico si sta scaricando. */
+  attesa?: boolean;
 }
+
+type PropsVista = Pick<
+  MessageListProps,
+  'messages' | 'onSelectPrompt' | 'onSelectSource' | 'conversazione' | 'nomeUtente'
+>;
+
+/**
+ * Una consultazione sullo schermo, da quando si apre a quando se ne apre
+ * un'altra: si rimonta a ogni cambio, con la vista come chiave.
+ *
+ * Rimontare serve anche a non portarsi dietro niente. I messaggi hanno come
+ * chiave la posizione, e prima, passando a un'altra consultazione, la
+ * risposta nella stessa posizione ereditava lo stato di quella di prima: il
+ * "Copiato", il giudizio gia' dato.
+ *
+ * I messaggi presenti all'apertura entrano tutti insieme con la vista; quelli
+ * arrivati dopo salgono uno per uno. La pagina vuota ha la sua entrata.
+ */
+const Vista: React.FC<PropsVista> = ({
+  messages,
+  onSelectPrompt,
+  onSelectSource,
+  conversazione,
+  nomeUtente,
+}) => {
+  const [presenti] = useState(messages.length);
+  if (messages.length === 0) {
+    return <EmptyState onSelectPrompt={onSelectPrompt} nomeUtente={nomeUtente} />;
+  }
+  return (
+    <div className={`space-y-3 ${presenti > 0 ? 'vista-in' : ''}`}>
+      {messages.map((msg, index) => (
+        <div
+          key={index}
+          className={
+            index >= presenti
+              ? `messaggio-in ${msg.role === 'assistant' ? 'risposta' : ''}`
+              : undefined
+          }
+        >
+          <MessageItem
+            message={msg}
+            indice={index}
+            domandaPrecedente={messages[index - 1]?.content ?? ''}
+            conversazione={conversazione}
+            onSelectSource={onSelectSource}
+          />
+        </div>
+      ))}
+    </div>
+  );
+};
 
 /**
  * Quanto si puo' stare staccati dal fondo continuando a considerarsi "in
@@ -28,17 +84,40 @@ export const MessageList: React.FC<MessageListProps> = ({
   loading,
   conversazione,
   nomeUtente,
+  vista,
+  attesa = false,
 }) => {
   const scatolaRef = useRef<HTMLDivElement>(null);
-  const fondoRef = useRef<HTMLDivElement>(null);
   const [aFondo, setAFondo] = useState(true);
   const vuoto = messages.length === 0;
 
+  /**
+   * Una consultazione appena aperta si mostra gia' in fondo, una nuova
+   * dall'inizio, prima che il browser disegni. Prima si restava alla
+   * posizione della consultazione di prima: lo scorrimento morbido partiva
+   * da un punto a caso, oppure non partiva affatto se li' si era risaliti.
+   */
+  useLayoutEffect(() => {
+    const el = scatolaRef.current;
+    if (!el) return;
+    el.scrollTop = vuoto ? 0 : el.scrollHeight;
+    setAFondo(true);
+    // Solo al cambio di vista: dentro una consultazione decide l'effetto
+    // qui sotto, che segue l'occhio.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vista]);
+
+  /**
+   * In fondo davvero, compreso il vuoto lasciato per l'area di scrittura.
+   * Prima si scorreva fino a un'ancora messa prima di quel vuoto: l'ultima
+   * riga si fermava sul bordo dell'area che scorre, cioe' sotto il riquadro
+   * della domanda, e sul desktop la fine della risposta restava coperta per
+   * un centinaio di pixel, anche mentre si scriveva.
+   */
   const scendi = useCallback((liscio = true) => {
-    fondoRef.current?.scrollIntoView({
-      behavior: liscio ? 'smooth' : 'auto',
-      block: 'end',
-    });
+    const el = scatolaRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: liscio ? 'smooth' : 'auto' });
   }, []);
 
   // Si guarda dove sta l'occhio, non dove sta il testo. Il listener e'
@@ -112,9 +191,15 @@ export const MessageList: React.FC<MessageListProps> = ({
 
   return (
     <div className="relative min-h-0 flex-1">
+      {/* Lo spazio della barra di scorrimento e' sempre riservato, e da
+          entrambi i lati. Dove la barra occupa posto (Windows, col mouse),
+          passando da una consultazione corta a una lunga la colonna si
+          spostava di lato di mezza barra; riservandolo da un lato solo
+          sarebbe rimasta spostata rispetto all'area di scrittura, che e'
+          centrata sulla pagina. */}
       <div
         ref={scatolaRef}
-        className="h-full overflow-y-auto overscroll-contain pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] md:px-6"
+        className="h-full overflow-y-auto overscroll-contain pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] [scrollbar-gutter:stable_both-edges] md:px-6"
       >
         {/* Il vuoto dal fondo e' l'altezza vera dell'area di scrittura, che la
             pubblica lei (--altezza-compositore): un valore fisso andava bene
@@ -122,31 +207,26 @@ export const MessageList: React.FC<MessageListProps> = ({
             l'ultima riga della risposta finiva sotto il riquadro. Sul
             desktop resta il valore di prima. A pagina vuota la colonna occupa
             tutta l'altezza, perche' sul telefono il saluto sta in mezzo e le
-            pillole appoggiate sopra l'area di scrittura. */}
+            pillole appoggiate sopra l'area di scrittura.
+            Mentre arriva una consultazione dallo storico, quella di prima si
+            fa da parte; il ritardo evita il lampo quando arriva subito. */}
         <div
-          className={
+          className={`transition-opacity duration-200 ease-out ${
+            attesa ? 'opacity-45 delay-[120ms]' : ''
+          } ${
             vuoto
               ? 'mx-auto flex min-h-full max-w-3xl flex-col pb-[calc(var(--altezza-compositore,8rem)+0.75rem)] pt-4 md:block md:min-h-0 md:pb-44'
               : 'mx-auto max-w-3xl pb-[calc(var(--altezza-compositore,14rem)+1.5rem)] pt-4 md:pb-44'
-          }
+          }`}
         >
-          {vuoto ? (
-            <EmptyState onSelectPrompt={onSelectPrompt} nomeUtente={nomeUtente} />
-          ) : (
-            <div className="space-y-3">
-              {messages.map((msg, index) => (
-                <MessageItem
-                  key={index}
-                  message={msg}
-                  indice={index}
-                  domandaPrecedente={messages[index - 1]?.content ?? ''}
-                  conversazione={conversazione}
-                  onSelectSource={onSelectSource}
-                />
-              ))}
-            </div>
-          )}
-          <div ref={fondoRef} className="h-px" />
+          <Vista
+            key={vista}
+            messages={messages}
+            onSelectPrompt={onSelectPrompt}
+            onSelectSource={onSelectSource}
+            conversazione={conversazione}
+            nomeUtente={nomeUtente}
+          />
         </div>
       </div>
 

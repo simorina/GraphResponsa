@@ -80,8 +80,13 @@ export function useConversazioni() {
   return { stato, ricarica };
 }
 
-/** I messaggi di una consultazione passata, ricostruiti dal checkpoint. */
-export async function caricaConversazione(id: string) {
+export type MessaggioSalvato = {
+  role: 'user' | 'assistant';
+  content: string;
+  fonti?: Fonte[];
+};
+
+async function scarica(id: string): Promise<MessaggioSalvato[]> {
   const t = await token();
   const r = await fetch(`/conversazioni/${id}`, {
     headers: t ? { Authorization: `Bearer ${t}` } : {},
@@ -90,9 +95,36 @@ export async function caricaConversazione(id: string) {
   const d = await r.json();
   // Le fonti arrivano insieme al testo: senza, il renderer scarta i marcatori
   // e ricaricando la pagina le citazioni sparivano dalla risposta.
-  return (d.messaggi ?? []) as {
-    role: 'user' | 'assistant';
-    content: string;
-    fonti?: Fonte[];
-  }[];
+  return (d.messaggi ?? []) as MessaggioSalvato[];
+}
+
+/**
+ * Le consultazioni scaricate in anticipo, al passaggio del puntatore sulla
+ * voce dello storico: fra il passaggio e il clic passano un paio di decimi di
+ * secondo, quasi sempre abbastanza perche' al clic la consultazione sia gia'
+ * qui. Ognuna si usa una volta sola e vale venti secondi: una consultazione
+ * puo' crescere, e una copia vecchia mostrerebbe meno messaggi di quelli che
+ * ha. Quella aperta non si precarica mai: e' l'unica che cresce sotto gli
+ * occhi.
+ */
+const precaricate = new Map<string, { quando: number; messaggi: Promise<MessaggioSalvato[]> }>();
+const VALIDITA_PRECARICO = 20_000;
+
+export function precaricaConversazione(id: string) {
+  const gia = precaricate.get(id);
+  if (gia && Date.now() - gia.quando < VALIDITA_PRECARICO) return;
+  const messaggi = scarica(id);
+  // Un precarico fallito si dimentica: al clic si riprova da capo.
+  messaggi.catch(() => precaricate.delete(id));
+  precaricate.set(id, { quando: Date.now(), messaggi });
+}
+
+/** I messaggi di una consultazione passata, ricostruiti dal checkpoint. */
+export async function caricaConversazione(id: string): Promise<MessaggioSalvato[]> {
+  const gia = precaricate.get(id);
+  precaricate.delete(id);
+  if (gia && Date.now() - gia.quando < VALIDITA_PRECARICO) {
+    return gia.messaggi.catch(() => scarica(id));
+  }
+  return scarica(id);
 }

@@ -60,20 +60,3 @@ export interface Message {
   /** Secondi dalla domanda alla risposta completa. */
   durata?: number;
 }
-
-export interface GraphStats {
-  ok: boolean;
-  conTesto: number;
-  soloCitate: number;
-  totaleNorme: number;
-  articoli: number;
-  commi: number;
-  totaleNodi: number;
-  totaleRelazioni: number;
-}
-
-/** Le tre fasi in cui la UI puo' trovarsi rispetto a /stato. */
-export type StatsState =
-  | { fase: 'attesa' }
-  | { fase: 'pronto'; dati: GraphStats }
-  | { fase: 'errore' };

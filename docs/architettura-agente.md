@@ -31,12 +31,12 @@ flowchart TB
         User(["👤 Utente"]) <-->|Interazione Chat| InputBar["Input Bar Flottante"]
         InputBar --> MessageList["Message List & Reasoning Accordion"]
         MessageList --> SourceModal["Source Modal (Testo Integrale Comma)"]
-        Sidebar["Sidebar (Knowledge Graph Stats Live)"]
+        Sidebar["Sidebar (storico e consumi)"]
     end
 
     subgraph API["2. Backend Server (FastAPI + SSE Stream)"]
         InputBar -->|POST /chat (Streaming SSE)| ChatEndpoint["Endpoint /chat"]
-        Sidebar -->|GET /stato (Polling / Metrics)| StatoEndpoint["Endpoint /stato"]
+        Sidebar -->|GET /conversazioni| ConvEndpoint["Endpoint /conversazioni"]
         ChatEndpoint -->|Generatore Eventi SSE| AgentEngine["LangChain 1.x Engine (agente.py)"]
         ChatEndpoint -.->|Flusso Testo & Eventi Token/Fonti| MessageList
     end
@@ -51,7 +51,6 @@ flowchart TB
         Tools -->|Query Cypher Parametrizzate| Neo4j[("Neo4j Aura Graph Database")]
         Tools -->|Query Vector Embeddings| Voyage["Voyage AI API (voyage-4 1024d)"]
         Voyage -.->|Vettore Similarità Cosina| Neo4j
-        StatoEndpoint -->|Cache Query Conteggi| Neo4j
     end
 
     style User fill:#d4a359,stroke:#8a701a,stroke-width:2px,color:#000

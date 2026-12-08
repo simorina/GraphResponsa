@@ -1,6 +1,5 @@
 import React, { useRef, useEffect } from 'react';
 import { ArrowUp, Square } from 'lucide-react';
-import type { StatsState } from '../types';
 import { useSchermoStretto } from '../hooks/useMobile';
 
 interface InputBarProps {
@@ -9,18 +8,6 @@ interface InputBarProps {
   onSubmit: () => void;
   onStop: () => void;
   loading: boolean;
-  stats: StatsState;
-}
-
-const nf = new Intl.NumberFormat('it-IT');
-
-function copertura(stats: StatsState): string {
-  if (stats.fase === 'pronto') {
-    const { conTesto, articoli } = stats.dati;
-    return `${nf.format(conTesto)} norme · ${nf.format(articoli)} articoli`;
-  }
-  if (stats.fase === 'errore') return 'copertura non verificabile';
-  return 'lettura archivio…';
 }
 
 export const InputBar: React.FC<InputBarProps> = ({
@@ -29,7 +16,6 @@ export const InputBar: React.FC<InputBarProps> = ({
   onSubmit,
   onStop,
   loading,
-  stats,
 }) => {
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const bloccoRef = useRef<HTMLDivElement>(null);
@@ -104,22 +90,10 @@ export const InputBar: React.FC<InputBarProps> = ({
             style={{ minHeight: '48px' }}
           />
 
-          <div className="flex items-center justify-between gap-3 px-3 pb-2.5 pt-1 max-md:justify-end max-md:p-[5px]">
-            <div className="flex min-w-0 items-center gap-2 pl-1.5 max-md:hidden">
-              <span
-                className={`h-[7px] w-[7px] shrink-0 rounded-full ${
-                  stats.fase === 'pronto'
-                    ? 'bg-alloro'
-                    : stats.fase === 'errore'
-                      ? 'bg-rosso'
-                      : 'pulse-dot bg-ink-3'
-                }`}
-              />
-              <span className="truncate font-mono text-[11.5px] tracking-[0.03em] text-ink-2">
-                {copertura(stats)}
-              </span>
-            </div>
-
+          {/* Qui a sinistra c'erano i conteggi dell'archivio ("N norme · N
+              articoli"), tolti l'08/12/2026 insieme a quelli della barra
+              laterale: l'interfaccia non mostra numeri sull'archivio. */}
+          <div className="flex items-center justify-end gap-3 px-3 pb-2.5 pt-1 max-md:p-[5px]">
             {loading ? (
               <button
                 type="button"
