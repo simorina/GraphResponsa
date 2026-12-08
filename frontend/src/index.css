@@ -365,6 +365,16 @@ body {
    racconta l'azione: il divisorio del pannello va dove andra' la barra, la
    penna firma la nuova consultazione. Disegni in Icone.tsx. */
 
+/* I comandi che tornano in testata a barra chiusa (App.tsx): compaiono man
+   mano che il loro posto si allarga, prima il pannello e poi la penna.
+   L'attesa (--attesa) tocca solo la comparsa. Fino all'08/12/2026 era un
+   ritardo su tutta la transizione e valeva anche per il colore al passaggio
+   del puntatore: il pulsante rispondeva al mouse con un attimo di ritardo. */
+.ritorno-pannello > * {
+  transition-property: background-color, color, opacity, scale, visibility;
+  transition-delay: 0s, 0s, var(--attesa, 0s), var(--attesa, 0s), 0s;
+}
+
 /* Il pannello. Il riempimento cresce dal bordo sinistro della cornice. */
 .icona-pannello .riempimento,
 .icona-pannello .divisorio {
