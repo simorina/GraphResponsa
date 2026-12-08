@@ -244,52 +244,59 @@ export function App() {
             notch sta a sinistra e si mangerebbe il primo pulsante. */}
         <header className="sticky top-0 z-20 grid h-14 shrink-0 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-2 bg-canvas pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] md:flex md:justify-between md:gap-0 md:border-b md:border-line md:bg-canvas/85 md:px-6 md:backdrop-blur-md">
           <div className="flex min-w-0 items-center gap-3">
-            {/* A barra aperta, sul desktop, i suoi comandi stanno gia' nella
-                barra stessa: qui ne compariva un secondo identico, a un palmo
-                dal primo. La testata li mostra solo a barra chiusa: il
-                pannello, per riaprirla, e la penna, per cominciare una nuova
-                consultazione senza riaprirla. Fino all'08/12/2026 c'era solo
-                il pannello, e dalla barra chiusa una nuova consultazione
-                voleva due clic, tre per richiuderla.
-                Sul telefono il pannello resta sempre: la barra copre la
-                pagina, e da chiusa questo e' l'unico modo di aprirla. La
-                penna li' sta a destra (piu' sotto), come nell'app di Claude.
-                Sul desktop non spariscono di colpo: il loro posto si stringe
-                coi tempi della barra, e il titolo accanto scivola invece di
-                saltare. I pulsanti sfumano mentre la barra arriva e tornano,
-                uno dopo l'altro, quando se n'e' andata (l'attesa sta in
-                index.css). Il margine negativo a destra assorbe lo spazio fra
-                il gruppo e il titolo, che altrimenti resterebbe vuoto. */}
-            <div
-              className={`ritorno-pannello flex shrink-0 -ml-1.5 transition-[width,margin] ease-cassetto md:gap-1 md:overflow-hidden ${
-                sidebarOpen
-                  ? 'md:-mr-3 md:ml-0 md:w-0 md:duration-[460ms]'
-                  : 'md:mr-0 md:w-[4.75rem] md:duration-[340ms]'
-              }`}
-            >
-              <button
-                onClick={() => setSidebarOpen((v) => !v)}
-                data-azione={sidebarOpen ? 'chiudi' : 'apri'}
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-2 ease-out hover:bg-panel hover:text-ink active:translate-y-px sm:h-9 sm:w-9 ${
+            {/* I comandi della testata, a sinistra: il pannello e, sul
+                desktop, la penna.
+
+                Il pannello. A barra aperta, sul desktop, il comando per
+                chiuderla sta gia' nella barra stessa: qui ne compariva un
+                secondo identico, a un palmo dal primo. Come in Claude, la
+                testata lo mostra solo a barra chiusa, per riaprirla. Sul
+                telefono resta sempre: la barra copre la pagina, e da chiusa
+                questo e' l'unico modo di aprirla.
+                Sul desktop non sparisce di colpo: il suo posto si stringe coi
+                tempi della barra, e la penna e il titolo accanto scivolano
+                invece di saltare. Il pulsante sfuma mentre la barra arriva e
+                torna quando se n'e' andata (l'attesa sta in index.css). Il
+                margine negativo a destra assorbe lo spazio fra il pannello e
+                la penna, che altrimenti resterebbe vuoto.
+
+                La penna, sul desktop, c'e' sempre, a barra chiusa e aperta:
+                la nuova consultazione sta accanto al titolo, nello stesso
+                punto della testata, qualunque cosa faccia la barra. A barra
+                aperta il comando c'e' anche nella barra, ed e' voluto: e'
+                stato chiesto l'08/12/2026, dopo una prima versione che la
+                mostrava solo a barra chiusa. Prima di quel giorno a barra
+                chiusa non c'era, e una nuova consultazione voleva due clic,
+                tre per richiudere la barra. Sul telefono la penna sta a
+                destra (piu' sotto), come nell'app di Claude. */}
+            <div className="-ml-1.5 flex shrink-0 items-center md:gap-1">
+              <div
+                className={`ritorno-pannello flex shrink-0 transition-[width,margin] ease-cassetto md:overflow-hidden ${
                   sidebarOpen
-                    ? 'duration-200 md:invisible md:scale-75 md:opacity-0 md:duration-150'
-                    : 'duration-200 md:duration-300 md:[--attesa:140ms]'
+                    ? 'md:-mr-1 md:w-0 md:duration-[460ms]'
+                    : 'md:mr-0 md:w-9 md:duration-[340ms]'
                 }`}
-                title={sidebarOpen ? 'Nascondi il pannello' : 'Mostra il pannello'}
-                aria-label={sidebarOpen ? 'Nascondi il pannello' : 'Mostra il pannello'}
               >
-                <IconaPannello className="h-[18px] w-[18px]" />
-              </button>
+                <button
+                  onClick={() => setSidebarOpen((v) => !v)}
+                  data-azione={sidebarOpen ? 'chiudi' : 'apri'}
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-2 ease-out hover:bg-panel hover:text-ink active:translate-y-px sm:h-9 sm:w-9 ${
+                    sidebarOpen
+                      ? 'duration-200 md:invisible md:scale-75 md:opacity-0 md:duration-150'
+                      : 'duration-200 md:duration-300 md:[--attesa:140ms]'
+                  }`}
+                  title={sidebarOpen ? 'Nascondi il pannello' : 'Mostra il pannello'}
+                  aria-label={sidebarOpen ? 'Nascondi il pannello' : 'Mostra il pannello'}
+                >
+                  <IconaPannello className="h-[18px] w-[18px]" />
+                </button>
+              </div>
               <button
                 onClick={() => {
                   setBattute((n) => n + 1);
                   ricomincia();
                 }}
-                className={`nuova hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-2 ease-out hover:bg-panel hover:text-ink active:translate-y-px md:flex ${
-                  sidebarOpen
-                    ? 'invisible scale-75 opacity-0 duration-150'
-                    : 'duration-300 [--attesa:200ms]'
-                }`}
+                className="nuova hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-2 transition-colors duration-200 hover:bg-panel hover:text-ink active:translate-y-px md:flex"
                 title="Nuova consultazione"
                 aria-label="Nuova consultazione"
               >
