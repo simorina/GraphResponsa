@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { SquarePen, PanelLeft, LogOut, ArrowUpRight, Plus, ChevronUp, Moon, Sun } from 'lucide-react';
+import { LogOut, ArrowUpRight, ChevronUp, Moon, Sun } from 'lucide-react';
 import { useTema } from '../tema';
 import type { StatsState } from '../types';
 import type { VoceConversazione, Consumi, Profilo } from '../hooks/useConversazioni';
 import { Sigillo } from './Sigillo';
+import { IconaPannello, IconaPenna, IconaPiu } from './Icone';
 import { esci } from '../auth/cognito';
 
 /**
@@ -105,6 +106,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Claude: aperti sempre, prendevano meta' del cassetto e schiacciavano lo
   // storico, che e' la ragione per cui lo si apre.
   const [dettagli, setDettagli] = useState(false);
+  // Quante nuove consultazioni sono partite da qui: ogni numero nuovo fa
+  // ripartire il gesto dell'icona (vedi Icone.tsx).
+  const [battute, setBattute] = useState(0);
   const [tema, cambiaTema] = useTema();
   useEffect(() => {
     const t = setInterval(() => setAdesso(Date.now()), 30_000);
@@ -113,19 +117,45 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside
-      /* Chiusa, la barra e' inerte: resta nel DOM - larga zero sul desktop,
-         fuori schermo sul telefono - e senza questo il tasto Tab ci entrava,
-         fermandosi su pulsanti che non si vedono. */
+      /* Chiusa, la barra e' inerte: resta nel DOM - fuori schermo - e senza
+         questo il tasto Tab ci entrava, fermandosi su pulsanti che non si
+         vedono.
+
+         Sul telefono e' un cassetto sopra la pagina, e scivola lei. Sul
+         desktop sta accanto alla chat, e qui le parti sono due: questo
+         elemento fa spazio allargandosi, il pannello dentro scivola con
+         `translate`. Prima si animava la larghezza della barra stessa, che
+         rifa' l'impaginazione a ogni fotogramma: con una consultazione lunga
+         il bordo andava a scatti. Una transizione di `translate` la porta
+         avanti la scheda grafica anche quando la pagina e' occupata, e il
+         bordo - cio' che l'occhio segue - resta fluido anche se la colonna
+         della chat arriva un fotogramma dopo.
+
+         `translate` e non `transform`: in Tailwind 4 le classi translate-*
+         scrivono la proprieta' `translate`, e la transizione su `transform`
+         dichiarata fino all'08/12/2026 non la vedeva. Sul telefono il
+         cassetto compariva e spariva di colpo. */
       inert={!isOpen}
-      /* pl con l'inset: in orizzontale il notch sta a sinistra, cioe'
-         esattamente sopra questo pannello. */
-      className={`fixed inset-y-0 left-0 z-40 flex h-[100dvh] flex-col border-r border-line bg-panel pl-[env(safe-area-inset-left)] transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] max-md:w-[min(86vw,340px)] max-md:border-r-0 md:static md:pl-0 ${
+      className={`fixed inset-y-0 left-0 z-40 h-[100dvh] w-[min(86vw,340px)] transition-[translate] ease-cassetto md:relative md:z-30 md:shrink-0 md:translate-x-0 md:transition-[width] ${
         isOpen
-          ? 'w-[272px] translate-x-0'
-          : 'w-[272px] -translate-x-full md:w-0 md:translate-x-0 md:overflow-hidden md:border-r-0'
+          ? 'translate-x-0 duration-[460ms] md:w-[272px]'
+          : '-translate-x-full duration-[340ms] md:w-0'
       }`}
     >
-      <div className="flex h-full w-[272px] flex-col max-md:w-full">
+      {/* pl con l'inset: in orizzontale il notch sta a sinistra, cioe'
+          esattamente sopra questo pannello. Si chiude piu' in fretta di come
+          si apre: chi chiude ha gia' deciso, e non vuole aspettare. */}
+      <div
+        className={`flex h-full w-full flex-col bg-panel pl-[env(safe-area-inset-left)] md:absolute md:inset-y-0 md:left-0 md:w-[272px] md:border-r md:border-line md:pl-0 md:transition-[translate] md:ease-cassetto ${
+          isOpen ? 'md:translate-x-0 md:duration-[460ms]' : 'md:-translate-x-full md:duration-[340ms]'
+        }`}
+      >
+      {/* Il contenuto arriva un attimo dopo il pannello, e se ne va prima. */}
+      <div
+        className={`cassetto-contenuto flex h-full flex-col transition-opacity ease-out ${
+          isOpen ? 'opacity-100 delay-[80ms] duration-300' : 'opacity-0 duration-150'
+        }`}
+      >
         <div className="flex h-14 shrink-0 items-center justify-between px-3">
           <div className="flex items-center gap-2.5 pl-1.5">
             <Sigillo className="h-[18px] w-[18px]" />
@@ -135,26 +165,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
           <button
             onClick={onToggle}
+            data-azione="chiudi"
             className="flex h-11 w-11 items-center justify-center rounded-lg text-ink-2 transition-colors duration-200 hover:bg-raise hover:text-ink active:translate-y-px sm:h-9 sm:w-9"
             title="Nascondi il pannello"
             aria-label="Nascondi il pannello"
           >
-            <PanelLeft className="h-[17px] w-[17px]" strokeWidth={1.75} />
+            <IconaPannello className="h-[17px] w-[17px]" />
           </button>
         </div>
 
         <div className="px-3">
           <button
-            onClick={onNewChat}
-            className="group flex w-full items-center gap-2.5 rounded-xl border border-line-2 bg-canvas px-3 py-2.5 text-[14px] font-semibold text-ink shadow-[0_1px_2px_rgba(12,27,38,0.06)] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-azzurro hover:shadow-[0_3px_10px_-2px_rgba(12,27,38,0.12)] active:translate-y-px active:shadow-none max-md:gap-3 max-md:border-0 max-md:bg-transparent max-md:px-2 max-md:py-2 max-md:text-[15.5px] max-md:shadow-none"
+            onClick={() => {
+              setBattute((n) => n + 1);
+              onNewChat();
+            }}
+            className="nuova flex w-full items-center gap-2.5 rounded-xl border border-line-2 bg-canvas px-3 py-2.5 text-[14px] font-semibold text-ink shadow-[0_1px_2px_rgba(12,27,38,0.06)] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-azzurro hover:shadow-[0_3px_10px_-2px_rgba(12,27,38,0.12)] active:translate-y-px active:shadow-none max-md:gap-3 max-md:border-0 max-md:bg-transparent max-md:px-2 max-md:py-2 max-md:text-[15.5px] max-md:shadow-none"
           >
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-azzurro text-canvas md:hidden">
-              <Plus className="h-4 w-4" strokeWidth={2.25} />
+              <IconaPiu battute={battute} className="h-4 w-4" />
             </span>
-            <SquarePen
-              className="h-4 w-4 text-azzurro transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-px max-md:hidden"
-              strokeWidth={1.75}
-            />
+            <IconaPenna battute={battute} className="h-4 w-4 text-azzurro max-md:hidden" />
             Nuova consultazione
           </button>
         </div>
@@ -335,6 +366,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
         </div>
+      </div>
       </div>
     </aside>
   );

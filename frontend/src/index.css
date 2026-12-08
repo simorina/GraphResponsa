@@ -67,6 +67,14 @@
   --color-foglio: #ffffff;
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Il cassetto: parte deciso ma senza scatto, e si posa piano. L'expo qui
+     sopra sposta un quarto della corsa nel primo fotogramma: su un'icona non
+     si nota, su un pannello largo 272 pixel si' - il salto iniziale era
+     proprio cio' che rendeva brusca l'apertura della barra. */
+  --ease-cassetto: cubic-bezier(0.32, 0.72, 0, 1);
+  /* La molla: un filo oltre il segno, e indietro. Solo per le icone, mai per
+     le superfici: un pannello che rimbalza sembra un giocattolo. */
+  --ease-molla: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -329,6 +337,75 @@ body {
 }
 .frase-in { animation: frase-in 0.42s var(--ease-out-expo) both; }
 
+/* ── La barra laterale e i suoi due comandi ───────────────────────
+   La barra scivola con `translate`, e il cassetto la accompagna (vedi
+   Sidebar.tsx). Le icone dei due comandi hanno ciascuna un gesto che
+   racconta l'azione: il divisorio del pannello va dove andra' la barra, la
+   penna firma la nuova consultazione. Disegni in Icone.tsx. */
+
+/* Il pannello. Il riempimento cresce dal bordo sinistro della cornice. */
+.icona-pannello .riempimento,
+.icona-pannello .divisorio {
+  transform-box: view-box;
+  transition: transform 0.42s var(--ease-molla), opacity 0.42s var(--ease-molla);
+}
+.icona-pannello .riempimento {
+  transform-origin: 3px 12px;
+  opacity: 0.14;
+}
+/* Solo dove c'e' un puntatore: sul telefono il passaggio non esiste, e il
+   tocco lascerebbe l'icona ferma a meta' gesto. Da tastiera vale il fuoco. */
+@media (hover: hover) {
+  [data-azione="chiudi"]:hover .icona-pannello .divisorio { transform: translateX(-3.5px); }
+  [data-azione="chiudi"]:hover .icona-pannello .riempimento { transform: scaleX(0.42); opacity: 0.24; }
+  [data-azione="apri"]:hover .icona-pannello .divisorio { transform: translateX(5px); }
+  [data-azione="apri"]:hover .icona-pannello .riempimento { transform: scaleX(1.83); opacity: 0.24; }
+}
+[data-azione="chiudi"]:focus-visible .icona-pannello .divisorio { transform: translateX(-3.5px); }
+[data-azione="chiudi"]:focus-visible .icona-pannello .riempimento { transform: scaleX(0.42); opacity: 0.24; }
+[data-azione="apri"]:focus-visible .icona-pannello .divisorio { transform: translateX(5px); }
+[data-azione="apri"]:focus-visible .icona-pannello .riempimento { transform: scaleX(1.83); opacity: 0.24; }
+
+/* La penna. Ruota sulla punta, non sul centro: e' cosi' che si inclina una
+   penna prima di scrivere. */
+.icona-penna .penna {
+  transform-box: view-box;
+  transform-origin: 8.4px 15.6px;
+  transition: transform 0.45s var(--ease-molla);
+}
+@media (hover: hover) {
+  .nuova:hover .icona-penna .penna { transform: rotate(-14deg); }
+}
+.nuova:focus-visible .icona-penna .penna { transform: rotate(-14deg); }
+
+/* Al clic la penna fa un tratto e lascia il ricciolo, che poi svanisce. Il
+   tratto non dichiara inizio e fine: li prende dalla posizione in cui la
+   penna si trova, inclinata se il puntatore e' sopra, cosi' non salta ne'
+   all'avvio ne' alla fine. */
+.icona-penna .ricciolo {
+  stroke: var(--color-azzurro);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+@keyframes scrive {
+  30% { transform: translate(-0.6px, 0.6px) rotate(-22deg); }
+  65% { transform: translate(2.6px, -0.4px) rotate(-8deg); }
+}
+@keyframes ricciolo {
+  0%   { stroke-dashoffset: 1; opacity: 1; }
+  55%  { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+.icona-penna.scrive .penna { animation: scrive 0.62s ease-in-out; }
+.icona-penna.scrive .ricciolo { animation: ricciolo 1.1s var(--ease-out-expo); }
+
+/* Il piu' del telefono entra ruotando di un quarto. */
+@keyframes gira {
+  from { transform: rotate(-90deg) scale(0.7); }
+}
+.gira { animation: gira 0.5s var(--ease-molla); }
+
 /* ── Pagina d'accesso ──────────────────────────────────────────
    Un errore scuote il riquadro una volta, come un "no" col capo: si capisce
    che il tentativo e' stato respinto anche senza leggere. */
@@ -479,6 +556,10 @@ body {
     transition-duration: 0.01ms !important;
   }
   .rise, .slide-in { opacity: 1; }
+  /* Il contenuto della barra e il pulsante che la riapre aspettano il
+     pannello prima di comparire: senza movimento non c'e' niente da
+     aspettare. */
+  .cassetto-contenuto, .ritorno-pannello, .ritorno-pannello > * { transition-delay: 0s !important; }
   .testo-vivo { animation: none; -webkit-text-fill-color: currentColor; background: none; }
   .traccia { stroke-dasharray: none; }
 }

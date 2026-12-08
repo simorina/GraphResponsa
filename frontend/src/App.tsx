@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from 'react';
-import { PanelLeft, SquarePen } from 'lucide-react';
 import { Accesso } from './components/Accesso';
 import { Presentazione } from './components/Presentazione';
 import { autenticato, configurato, token } from './auth/cognito';
@@ -12,6 +11,7 @@ import { useChiusuraIndietro, useSchermoStretto } from './hooks/useMobile';
 import { mostraTema, temaSalvato } from './tema';
 import { useConversazioni, caricaConversazione } from './hooks/useConversazioni';
 import { Sigillo } from './components/Sigillo';
+import { IconaPannello, IconaPenna } from './components/Icone';
 import type { StatsState, Fonte } from './types';
 
 type Sessione = 'verifica' | 'dentro' | 'fuori';
@@ -55,6 +55,8 @@ export function App() {
   const [fonteAperta, setFonteAperta] = useState<Fonte | null>(null);
   const [sessione, setSessione] = useState<Sessione>('verifica');
   const [accessoAperto, apriAccesso] = useAccessoAperto();
+  // Le nuove consultazioni partite dalla testata: fanno ripartire la penna.
+  const [battute, setBattute] = useState(0);
 
   const { stato: storico, ricarica } = useConversazioni();
 
@@ -144,6 +146,14 @@ export function App() {
     if (stretto) setSidebarOpen(false);
   }, [stretto]);
 
+  // Sul telefono la nuova consultazione chiude anche il cassetto, come
+  // l'apertura di una vecchia: prima il cassetto restava aperto sopra la
+  // pagina vuota, e andava chiuso a mano per cominciare a scrivere.
+  const nuovaConsultazione = useCallback(() => {
+    resetChat();
+    chiudiSidebarSuMobile();
+  }, [resetChat, chiudiSidebarSuMobile]);
+
   // Il tasto indietro chiude il pannello che copre la chat, e solo quando la
   // copre davvero: da tablet in su sta accanto e non c'e' nulla da chiudere.
   useChiusuraIndietro(stretto && sidebarOpen, chiudiSidebarSuMobile);
@@ -177,7 +187,7 @@ export function App() {
       <Sidebar
         isOpen={sidebarOpen}
         onToggle={() => setSidebarOpen((v) => !v)}
-        onNewChat={resetChat}
+        onNewChat={nuovaConsultazione}
         conversazioneAperta={conversazione || null}
         onApri={apri}
         voci={storico.fase === 'pronto' ? storico.voci : []}
@@ -187,13 +197,18 @@ export function App() {
         stats={stats}
       />
 
-      {sidebarOpen && (
-        <button
-          aria-label="Chiudi il menu"
-          onClick={() => setSidebarOpen(false)}
-          className="veil-in fixed inset-0 z-30 bg-velo/40 md:hidden"
-        />
-      )}
+      {/* Il velo resta montato e sfuma nei due sensi, coi tempi del
+          cassetto: smontato alla chiusura spariva di colpo mentre il
+          cassetto stava ancora uscendo. Chiuso e' `invisible`, quindi non
+          prende ne' clic ne' fuoco; `visibility` passa a nascosto solo alla
+          fine della dissolvenza. */}
+      <button
+        aria-label="Chiudi il menu"
+        onClick={() => setSidebarOpen(false)}
+        className={`fixed inset-0 z-30 bg-velo/40 transition-[opacity,visibility] ease-cassetto md:hidden ${
+          sidebarOpen ? 'visible opacity-100 duration-[460ms]' : 'invisible opacity-0 duration-[340ms]'
+        }`}
+      />
 
       <main className="relative flex h-full min-w-0 flex-1 flex-col">
         {/* Sul telefono, come nell'app di Claude: il menu a sinistra, al
@@ -209,17 +224,33 @@ export function App() {
                 palmo dal primo. Come in Claude, la testata lo mostra solo a
                 barra chiusa, per riaprirla. Sul telefono resta sempre: la
                 barra copre la pagina, e da chiusa questo e' l'unico modo di
-                aprirla. */}
-            <button
-              onClick={() => setSidebarOpen((v) => !v)}
-              className={`-ml-1.5 flex h-11 w-11 items-center justify-center rounded-lg text-ink-2 transition-colors duration-200 hover:bg-panel hover:text-ink active:translate-y-px sm:h-9 sm:w-9 ${
-                sidebarOpen ? 'md:hidden' : ''
+                aprirla.
+                Sul desktop non sparisce di colpo: il suo posto si stringe coi
+                tempi della barra, e il titolo accanto scivola invece di
+                saltare. Il pulsante sfuma mentre la barra arriva e torna
+                quando se n'e' andata. Il margine negativo a destra assorbe lo
+                spazio fra i due, che altrimenti resterebbe vuoto. */}
+            <div
+              className={`ritorno-pannello flex shrink-0 -ml-1.5 transition-[width,margin] ease-cassetto md:overflow-hidden ${
+                sidebarOpen
+                  ? 'md:-mr-3 md:ml-0 md:w-0 md:duration-[460ms]'
+                  : 'md:mr-0 md:w-9 md:duration-[340ms]'
               }`}
-              title={sidebarOpen ? 'Nascondi il pannello' : 'Mostra il pannello'}
-              aria-label={sidebarOpen ? 'Nascondi il pannello' : 'Mostra il pannello'}
             >
-              <PanelLeft className="h-[18px] w-[18px]" strokeWidth={1.75} />
-            </button>
+              <button
+                onClick={() => setSidebarOpen((v) => !v)}
+                data-azione={sidebarOpen ? 'chiudi' : 'apri'}
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-2 transition-[background-color,color,opacity,scale,visibility] ease-out hover:bg-panel hover:text-ink active:translate-y-px sm:h-9 sm:w-9 ${
+                  sidebarOpen
+                    ? 'duration-200 md:invisible md:scale-75 md:opacity-0 md:duration-150'
+                    : 'duration-200 md:delay-[140ms] md:duration-300'
+                }`}
+                title={sidebarOpen ? 'Nascondi il pannello' : 'Mostra il pannello'}
+                aria-label={sidebarOpen ? 'Nascondi il pannello' : 'Mostra il pannello'}
+              >
+                <IconaPannello className="h-[18px] w-[18px]" />
+              </button>
+            </div>
 
             {/* Su schermo largo, di cosa si sta parlando: con piu' consultazioni
                 aperte nella giornata, e' la prima cosa che si cerca. */}
@@ -247,12 +278,15 @@ export function App() {
           </div>
 
           <button
-            onClick={resetChat}
-            className="-mr-1.5 flex h-11 w-11 items-center justify-center justify-self-end rounded-lg text-ink-2 transition-colors duration-200 hover:bg-panel hover:text-ink active:translate-y-px md:hidden"
+            onClick={() => {
+              setBattute((n) => n + 1);
+              resetChat();
+            }}
+            className="nuova -mr-1.5 flex h-11 w-11 items-center justify-center justify-self-end rounded-lg text-ink-2 transition-colors duration-200 hover:bg-panel hover:text-ink active:translate-y-px md:hidden"
             title="Nuova consultazione"
             aria-label="Nuova consultazione"
           >
-            <SquarePen className="h-[18px] w-[18px]" strokeWidth={1.75} />
+            <IconaPenna battute={battute} className="h-[18px] w-[18px]" />
           </button>
         </header>
 
