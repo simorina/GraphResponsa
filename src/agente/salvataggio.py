@@ -1,5 +1,5 @@
 """
-Il salvataggio delle conversazioni su DynamoDB, compresso e misurato.
+Il salvataggio delle conversazioni su DynamoDB: compresso, misurato, a scadenza.
 
 La libreria `langgraph_checkpoint_dynamodb` (0.1.0) scrive a ogni passo del
 grafo l'INTERO stato della conversazione - tutti i messaggi, i risultati degli
@@ -8,7 +8,7 @@ non compresso. DynamoDB rifiuta gli elementi oltre i 400 KB: superata quella
 soglia ogni passo successivo fallisce, e la conversazione resta bloccata per
 sempre. Fino al 09/12/2026 niente lo impediva, e niente lo misurava.
 
-Qui si fanno due cose:
+Qui si fanno tre cose:
 
 - **si comprime** con zlib tutto cio' che la libreria serializza, stato e
   scritture. Il testo della normativa si riduce di molte volte, e con lui le
@@ -19,6 +19,11 @@ Qui si fanno due cose:
   quanti byte prima e dopo la compressione, per quale conversazione. Mai il
   contenuto. Sono i numeri che servono a decidere se e quando riassumere le
   conversazioni lunghe, che oggi non si possono leggere.
+- **si mette una scadenza** a ogni elemento, stato e scritture: l'attributo
+  `scadenza`, che il TTL di DynamoDB legge per cancellarlo da se'. Fino al
+  09/12/2026 la libreria non lo scriveva, e il TTL acceso sulla tabella dei
+  checkpoint non cancellava niente: le conversazioni restavano per sempre,
+  anche dopo che la loro riga era scaduta dalla barra laterale.
 
 Il formato compresso e' entrato in due tempi, perche' una versione che non
 lo conosce non lo sa leggere ("Unknown serialization type: z:msgpack"):
@@ -32,10 +37,12 @@ precedente a bedb771: non saprebbe leggere le conversazioni.
 
 import logging
 import os
+import time
 import zlib
 
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph_checkpoint_dynamodb.saver import DynamoDBSaver
+from langgraph_checkpoint_dynamodb.write import Write
 
 registro = logging.getLogger("graphresponsa.memoria")
 
@@ -43,6 +50,16 @@ registro = logging.getLogger("graphresponsa.memoria")
 # una versione capace di leggerlo (vedi sopra). COMPRIMI_STATI=0 lo spegne;
 # leggere, si legge sempre in entrambi i formati.
 COMPRIMI = os.environ.get("COMPRIMI_STATI", "1") == "1"
+
+# Quanto vive un elemento dall'ultima volta che e' stato scritto: un giorno in
+# piu' della riga della conversazione (archivio.GIORNI_CONSERVAZIONE, che si
+# rinnova a ogni domanda), cosi' una chat sparisce prima dalla barra laterale
+# e poi dalla memoria, mai al contrario - una riga ancora in elenco che apre
+# una conversazione vuota. Lo stato piu' recente si riscrive a ogni passo, e
+# contiene tutti i messaggi: quelli vecchi della stessa conversazione possono
+# scadere senza che manchi niente.
+GIORNI_VITA = int(os.environ.get("GIORNI_CONSERVAZIONE_CHAT", "90")) + 1
+ATTRIBUTO_SCADENZA = "scadenza"
 
 # Il limite di DynamoDB per un elemento, chiavi e nomi degli attributi compresi.
 LIMITE_ELEMENTO = 400 * 1024
@@ -90,10 +107,11 @@ class SerdeCompresso:
 
 
 class SalvataggioDynamo(DynamoDBSaver):
-    """Il DynamoDBSaver della libreria, con la compressione e la misura di ogni stato.
+    """Il DynamoDBSaver della libreria, con compressione, misura e scadenza.
 
-    `put` e' quello della libreria riga per riga, piu' la misura: la libreria
-    non offre un punto in cui guardare l'elemento prima che parta.
+    `put` e `put_writes` sono quelli della libreria riga per riga, piu' la
+    misura e la scadenza: la libreria non offre un punto in cui toccare
+    l'elemento prima che parta.
     """
 
     def __init__(self, **kwargs):
@@ -115,6 +133,7 @@ class SalvataggioDynamo(DynamoDBSaver):
             "type": tipo1,
             "checkpoint": stato,
             "metadata": metadati,
+            ATTRIBUTO_SCADENZA: _scadenza(),
         }
         _annota(thread_id, grezzo, len(stato) + len(metadati))
         self.checkpoints_table.put_item(Item=item)
@@ -126,11 +145,37 @@ class SalvataggioDynamo(DynamoDBSaver):
             }
         }
 
+    def put_writes(self, config, writes, task_id):
+        configurable = self.validate_configurable(config.get("configurable"))
+        thread_id = configurable["thread_id"]
+        checkpoint_ns = configurable.get("checkpoint_ns", "")
+        checkpoint_id = configurable.get("checkpoint_id")
+        if checkpoint_id is None:
+            raise ValueError("Missing checkpoint_id")
+        scadenza = {"N": str(_scadenza())}
+        richieste = []
+        for idx, (canale, valore) in enumerate(writes):
+            tipo, dati = self.serde.dumps_typed(valore)
+            item = Write(thread_id=thread_id, checkpoint_ns=checkpoint_ns,
+                         checkpoint_id=checkpoint_id, task_id=task_id, idx=idx,
+                         channel=canale, type=tipo, value=dati).to_dynamodb_item()
+            item[ATTRIBUTO_SCADENZA] = scadenza
+            richieste.append({"PutRequest": {"Item": item}})
+        # A gruppi di 25, il massimo di batch_write_item.
+        for i in range(0, len(richieste), 25):
+            self.client.batch_write_item(
+                RequestItems={self.writes_table_name: richieste[i:i + 25]})
+
     def _comprimi(self, obj):
         if isinstance(self.serde, SerdeCompresso):
             return self.serde.comprimi(obj)
         tipo, dati = self.serde.dumps_typed(obj)
         return tipo, dati, len(dati)
+
+
+def _scadenza() -> int:
+    """Il momento, in secondi epoch, in cui il TTL di DynamoDB puo' cancellare."""
+    return int(time.time()) + GIORNI_VITA * 86400
 
 
 def _annota(conversazione: str, grezzo: int, salvato: int) -> None:

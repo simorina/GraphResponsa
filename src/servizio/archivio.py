@@ -164,10 +164,17 @@ def elenca_conversazioni(utente_id: str, limite: int = 50) -> list[dict]:
         ScanIndexForward=False,          # le piu' recenti per prime
         Limit=limite,
     )
+    # Il TTL di DynamoDB cancella con giorni di ritardo, e una riga scaduta
+    # ma non ancora cancellata si legge ancora. La memoria della conversazione
+    # scade un giorno dopo la riga (salvataggio.GIORNI_VITA): senza questo
+    # filtro, una riga in ritardo poteva restare in elenco e aprire una
+    # consultazione gia' svuotata.
+    adesso = int(time.time())
     return [
         {"conversazione": v["conversazione"], "titolo": v.get("titolo", ""),
          "aggiornata": v.get("aggiornata"), "messaggi": int(v.get("messaggi", 0))}
         for v in r.get("Items", [])
+        if int(v.get("scadenza") or adesso + 1) > adesso
     ]
 
 
@@ -185,9 +192,11 @@ def appartiene(utente_id: str, conversazione: str) -> bool:
     dalla barra laterale la si leggeva per intero.
 
     Nemmeno una scansione completa sarebbe bastata: queste righe scadono dopo
-    GIORNI_CONSERVAZIONE giorni, i checkpoint no, e una conversazione scaduta
-    sarebbe passata per nessuno con tutta la sua storia dentro. Se un id ha una
-    storia lo dicono i checkpoint, indicizzati per id: vedi server._puoi_usare.
+    GIORNI_CONSERVAZIONE giorni, e una conversazione scaduta sarebbe passata
+    per nessuno con tutta la sua storia dentro. Se un id ha una storia lo
+    dicono i checkpoint, indicizzati per id: vedi server._puoi_usare. Dal
+    09/12/2026 scadono anche loro, ma un giorno dopo questa riga
+    (salvataggio.GIORNI_VITA): finche' c'e' la storia, c'e' chi la protegge.
     """
     if not T_CONVERSAZIONI:
         return True

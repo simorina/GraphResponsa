@@ -323,10 +323,10 @@ Resources:
           KeyType: HASH
         - AttributeName: checkpoint_id
           KeyType: RANGE
-      # Il TTL resta dichiarato ma per ora e' inerte: la libreria non scrive
-      # l'attributo `scadenza`, quindi niente scade da solo. I checkpoint sono
-      # di pochi KB e a questi volumi la crescita e' trascurabile per anni; se
-      # un domani dara' fastidio, si pota con un lavoro periodico.
+      # Dal 09/12/2026 il TTL lavora: src/agente/salvataggio.py scrive
+      # l'attributo `scadenza` che la libreria non scriveva, un giorno dopo la
+      # scadenza della riga della conversazione. Gli elementi scritti prima di
+      # quella data non lo hanno e non scadono da soli.
       TimeToLiveSpecification:
         AttributeName: scadenza
         Enabled: true
@@ -353,7 +353,11 @@ Resources:
         - AttributeName: task_id_idx
           KeyType: RANGE
       # Va in coppia con TabellaCheckpoint: ripristinarne una senza l'altra
-      # darebbe conversazioni incoerenti.
+      # darebbe conversazioni incoerenti. Per lo stesso motivo scade come lei:
+      # TTL attivato a mano sulla tabella viva il 09/12/2026.
+      TimeToLiveSpecification:
+        AttributeName: scadenza
+        Enabled: true
       PointInTimeRecoverySpecification:
         PointInTimeRecoveryEnabled: true
       DeletionProtectionEnabled: true

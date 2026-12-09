@@ -742,9 +742,11 @@ def ha_storia(conversazione: str) -> bool:
     I checkpoint sono indicizzati per id di conversazione, che e' il thread_id
     di LangGraph: chiederlo costa una lettura, mentre la tabella delle
     conversazioni e' indicizzata per utente e per un id solo andrebbe
-    scansionata. E su DynamoDB i checkpoint non scadono (la libreria non scrive
-    l'attributo del TTL), le righe di quella tabella si': una conversazione
-    scaduta e' ancora qui, con tutta la sua storia.
+    scansionata. E le righe di quella tabella scadono prima: fino al
+    09/12/2026 i checkpoint non scadevano mai, e una conversazione la cui riga
+    era scaduta restava qui con tutta la sua storia. Ora scadono un giorno
+    dopo la riga (salvataggio.GIORNI_VITA): in quel giorno la storia c'e'
+    ancora e la riga no, e proprio questa funzione la tiene chiusa a tutti.
     """
     return memoria().get_tuple({"configurable": {"thread_id": conversazione}}) is not None
 
