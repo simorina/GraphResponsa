@@ -483,6 +483,79 @@ body {
   to   { stroke-dasharray: 1; stroke-dashoffset: 0; }
 }
 
+/* ── La pagina vuota, sul desktop: l'indice annotato ─────────────
+   Al passaggio l'inchiostro sottolinea la domanda, da sinistra, con lo
+   stesso tratto che ripassa il riquadro; andando via esce a destra, come
+   una penna che si stacca. La nota a margine si sposta per fare posto alla
+   freccia d'invio, la stessa del riquadro: dice "questa la mandi", non
+   "apri un link". Niente fondo colorato sulla riga: il segno basta. */
+.voce-indice .voce-testo {
+  padding-bottom: 3px;
+  background-image: linear-gradient(var(--color-azzurro), var(--color-azzurro));
+  background-repeat: no-repeat;
+  background-size: 0% 1.5px;
+  background-position: 100% 100%;
+  transition: background-size 0.5s var(--ease-cassetto);
+}
+.voce-indice .voce-fonte {
+  transition: translate 0.42s var(--ease-cassetto), color 0.2s ease-out;
+}
+.voce-indice .voce-freccia {
+  opacity: 0;
+  translate: 0 6px;
+  scale: 0.7;
+  transition: opacity 0.18s ease-out, translate 0.42s var(--ease-molla), scale 0.42s var(--ease-molla);
+}
+@media (hover: hover) {
+  .voce-indice:hover .voce-testo { background-size: 100% 1.5px; background-position: 0 100%; }
+  .voce-indice:hover .voce-fonte { translate: -2.5rem 0; color: var(--color-ink-2); }
+  .voce-indice:hover .voce-freccia { opacity: 1; translate: 0 0; scale: 1; }
+}
+/* Da tastiera l'anello abbraccia la riga uscendo un poco di lato, senza
+   tagliare i filetti sopra e sotto come faceva l'outline del pulsante.
+   L'outline resta, trasparente, per chi usa i colori forzati. */
+.voce-indice:focus-visible { outline-color: transparent; }
+.voce-indice:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 4px -12px;
+  border-radius: 10px;
+  outline: 2px solid var(--color-azzurro);
+  pointer-events: none;
+}
+.voce-indice:focus-visible .voce-testo { background-size: 100% 1.5px; background-position: 0 100%; }
+.voce-indice:focus-visible .voce-fonte { translate: -2.5rem 0; color: var(--color-ink-2); }
+.voce-indice:focus-visible .voce-freccia { opacity: 1; translate: 0 0; scale: 1; }
+.voce-indice:active .voce-freccia { scale: 0.9; }
+
+/* ── Il volo della domanda (volo.ts) ─────────────────────────────
+   La domanda scelta si stacca dall'indice e sale al posto del primo
+   messaggio. Le due foto restano della loro misura (niente testo stirato):
+   quella di partenza sfuma subito, la bolla compare lungo la strada.
+   La colonna dei messaggi ha un nome suo, cosi' la si puo' regolare da
+   sola: la pagina vuota se ne va subito, e la riga dell'attesa arriva solo
+   quando la domanda e' atterrata, invece di passarle sotto in volo. Il
+   resto (barra, testata, riquadro) e' uguale prima e dopo e fa la
+   dissolvenza di serie, che a tempi uguali non si vede. */
+.domanda-in-volo .bolla-domanda { view-transition-name: domanda-in-volo; }
+.domanda-in-volo .colonna-messaggi { view-transition-name: volo-colonna; }
+::view-transition-group(domanda-in-volo) {
+  animation-duration: 0.58s;
+  animation-timing-function: cubic-bezier(0.5, 0, 0.12, 1);
+}
+::view-transition-old(domanda-in-volo),
+::view-transition-new(domanda-in-volo) {
+  width: auto;
+  height: auto;
+}
+::view-transition-old(domanda-in-volo) { animation: volo-sfuma 0.16s ease-out both; }
+::view-transition-new(domanda-in-volo) { animation: volo-appare 0.3s ease-out 0.1s both; }
+::view-transition-old(volo-colonna) { animation: volo-sfuma 0.18s ease-out both; }
+::view-transition-new(volo-colonna) { animation: volo-sale 0.36s var(--ease-out-expo) 0.42s both; }
+@keyframes volo-sfuma { to { opacity: 0; } }
+@keyframes volo-appare { from { opacity: 0; } }
+@keyframes volo-sale { from { opacity: 0; translate: 0 8px; } }
+
 /* ── Pagina d'accesso ──────────────────────────────────────────
    Un errore scuote il riquadro una volta, come un "no" col capo: si capisce
    che il tentativo e' stato respinto anche senza leggere. */

@@ -3,6 +3,7 @@ import { ArrowDown } from 'lucide-react';
 import type { Message, Fonte } from '../types';
 import { MessageItem } from './MessageItem';
 import { EmptyState } from './EmptyState';
+import { inVoloOra } from '../volo';
 
 interface MessageListProps {
   messages: Message[];
@@ -43,29 +44,36 @@ const Vista: React.FC<PropsVista> = ({
   nomeUtente,
 }) => {
   const [presenti] = useState(messages.length);
+  // Le domande arrivate in volo dalla pagina vuota (vedi volo.ts): il volo e'
+  // gia' la loro entrata. La scelta si ricorda, perche' la classe aggiunta a
+  // un rendering successivo farebbe partire l'animazione in ritardo.
+  const volate = useRef<Set<number>>(new Set());
   if (messages.length === 0) {
     return <EmptyState onSelectPrompt={onSelectPrompt} nomeUtente={nomeUtente} />;
   }
   return (
     <div className={`space-y-3 ${presenti > 0 ? 'vista-in' : ''}`}>
-      {messages.map((msg, index) => (
-        <div
-          key={index}
-          className={
-            index >= presenti
-              ? `messaggio-in ${msg.role === 'assistant' ? 'risposta' : ''}`
-              : undefined
-          }
-        >
-          <MessageItem
-            message={msg}
-            indice={index}
-            domandaPrecedente={messages[index - 1]?.content ?? ''}
-            conversazione={conversazione}
-            onSelectSource={onSelectSource}
-          />
-        </div>
-      ))}
+      {messages.map((msg, index) => {
+        if (index >= presenti && msg.role === 'user' && inVoloOra()) volate.current.add(index);
+        return (
+          <div
+            key={index}
+            className={
+              index >= presenti && !volate.current.has(index)
+                ? `messaggio-in ${msg.role === 'assistant' ? 'risposta' : ''}`
+                : undefined
+            }
+          >
+            <MessageItem
+              message={msg}
+              indice={index}
+              domandaPrecedente={messages[index - 1]?.content ?? ''}
+              conversazione={conversazione}
+              onSelectSource={onSelectSource}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 };
@@ -199,15 +207,17 @@ export const MessageList: React.FC<MessageListProps> = ({
           centrata sulla pagina. */}
       <div
         ref={scatolaRef}
-        className="h-full overflow-y-auto overscroll-contain pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] [scrollbar-gutter:stable_both-edges] md:px-6"
+        className="colonna-messaggi h-full overflow-y-auto overscroll-contain pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] [scrollbar-gutter:stable_both-edges] md:px-6"
       >
         {/* Il vuoto dal fondo e' l'altezza vera dell'area di scrittura, che la
             pubblica lei (--altezza-compositore): un valore fisso andava bene
             per un segnaposto su una riga e troppo poco per uno su due, e
             l'ultima riga della risposta finiva sotto il riquadro. Sul
             desktop resta il valore di prima. A pagina vuota la colonna occupa
-            tutta l'altezza, perche' sul telefono il saluto sta in mezzo e le
-            pillole appoggiate sopra l'area di scrittura.
+            tutta l'altezza: sul telefono il saluto sta in mezzo e le pillole
+            appoggiate sopra l'area di scrittura, sul desktop l'indice delle
+            domande d'esempio sta sopra il riquadro, fuori dalla sfumatura
+            che lo precede (i 3rem in piu').
             Mentre arriva una consultazione dallo storico, quella di prima si
             fa da parte; il ritardo evita il lampo quando arriva subito. */}
         <div
@@ -215,7 +225,7 @@ export const MessageList: React.FC<MessageListProps> = ({
             attesa ? 'opacity-45 delay-[120ms]' : ''
           } ${
             vuoto
-              ? 'mx-auto flex min-h-full max-w-3xl flex-col pb-[calc(var(--altezza-compositore,8rem)+0.75rem)] pt-4 md:block md:min-h-0 md:pb-44'
+              ? 'mx-auto flex min-h-full max-w-3xl flex-col pb-[calc(var(--altezza-compositore,8rem)+0.75rem)] pt-4 md:pb-[calc(var(--altezza-compositore,10rem)+3rem)] md:pt-10'
               : 'mx-auto max-w-3xl pb-[calc(var(--altezza-compositore,14rem)+1.5rem)] pt-4 md:pb-44'
           }`}
         >

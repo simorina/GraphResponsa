@@ -45,7 +45,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   if (message.role === 'user') {
     return (
       <div className="flex justify-end py-3">
-        <div className="max-w-[85%] select-text whitespace-pre-wrap rounded-[22px] bg-raise px-4 py-2.5 text-[16px] leading-[1.5] text-ink md:rounded-3xl md:rounded-br-lg md:border md:border-line md:text-[15px] md:leading-relaxed">
+        <div className="bolla-domanda max-w-[85%] select-text whitespace-pre-wrap rounded-[22px] bg-raise px-4 py-2.5 text-[16px] leading-[1.5] text-ink md:rounded-3xl md:rounded-br-lg md:border md:border-line md:text-[15px] md:leading-relaxed">
           {message.content}
         </div>
       </div>
