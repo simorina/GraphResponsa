@@ -438,6 +438,51 @@ body {
 }
 .gira { animation: gira 0.5s var(--ease-molla); }
 
+/* ── Il riquadro della domanda ────────────────────────────────
+   Toccato il riquadro, l'inchiostro ne ripassa il bordo: parte in alto a
+   sinistra, dove comincia il testo, e chiude il giro in senso orario, con
+   lo stesso azzurro del ricciolo della penna. Gran parte del giro e' fatta
+   nei primi 200 ms; la chiusura rallenta. L'alone chiaro intorno si apre
+   subito, con una piccola molla: e' la risposta immediata, mentre il tratto
+   corre. Il bordo vero diventa azzurro sotto il tratto quando questo l'ha
+   quasi coperto, e resta lui l'indicatore se il disegno manca.
+   Lasciato il riquadro, l'inchiostro sfuma e l'alone si richiude. Il
+   tracciato e' in InputBar.tsx.
+
+   Il colore del focus sta qui e non in una classe focus-within: fra le
+   utilita' di Tailwind vinceva quella del passaggio del puntatore, e subito
+   dopo il clic - col puntatore ancora sopra - il bordo restava grigio. */
+.riquadro-domanda {
+  transition: border-color 0.2s ease-out, box-shadow 0.2s ease-out;
+}
+.riquadro-domanda:focus-within {
+  border-color: var(--color-azzurro);
+  transition: border-color 0.2s ease-out 0.42s, box-shadow 0.5s var(--ease-molla);
+}
+.traccia-riquadro path {
+  fill: none;
+  stroke: var(--color-azzurro);
+  stroke-width: 1.5;
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+}
+/* Entrando, l'opacita' passa subito a 1 (la transizione usata e' quella
+   dello stato d'arrivo): il tratto deve vedersi dal primo fotogramma, e
+   l'inizio lo nasconde gia' l'animazione. */
+.riquadro-domanda:focus-within .traccia-riquadro path {
+  opacity: 1;
+  transition-duration: 0s;
+  animation: traccia-riquadro 0.7s var(--ease-cassetto) backwards;
+}
+/* Il tratteggio serve solo mentre il tratto corre. A giro chiuso il
+   tracciato torna intero: un trattino lungo quanto tutto il giro lascia due
+   estremita' tagliate che si toccano in alto a sinistra, e li' restava una
+   tacca chiara. */
+@keyframes traccia-riquadro {
+  from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  to   { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+
 /* ── Pagina d'accesso ──────────────────────────────────────────
    Un errore scuote il riquadro una volta, come un "no" col capo: si capisce
    che il tentativo e' stato respinto anche senza leggere. */
@@ -591,7 +636,8 @@ body {
   /* Il contenuto della barra e il pulsante che la riapre aspettano il
      pannello prima di comparire: senza movimento non c'e' niente da
      aspettare. */
-  .cassetto-contenuto, .ritorno-pannello, .ritorno-pannello > * { transition-delay: 0s !important; }
+  .cassetto-contenuto, .ritorno-pannello, .ritorno-pannello > *,
+  .riquadro-domanda:focus-within { transition-delay: 0s !important; }
   .messaggio-in.risposta { animation-delay: 0s; }
   .testo-vivo { animation: none; -webkit-text-fill-color: currentColor; background: none; }
   .traccia { stroke-dasharray: none; }

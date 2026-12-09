@@ -1,6 +1,26 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { ArrowUp, Square } from 'lucide-react';
 import { useSchermoStretto } from '../hooks/useMobile';
+
+/** Il raggio del riquadro (rounded-[26px]) sulla linea di mezzo del bordo. */
+const RAGGIO = 25.5;
+
+/**
+ * Il bordo del riquadro come tracciato, sulla linea di mezzo del bordo da
+ * 1px, cosi' l'inchiostro lo copre esattamente. Parte in alto a sinistra,
+ * dove comincia il testo, e gira in senso orario.
+ */
+function contorno(w: number, h: number): string {
+  const n = (v: number) => Math.round(v * 100) / 100;
+  const [x0, y0, x1, y1] = [0.5, 0.5, w - 0.5, h - 0.5];
+  const r = Math.max(0, Math.min(RAGGIO, (x1 - x0) / 2, (y1 - y0) / 2));
+  return (
+    `M${n(x0 + r)} ${y0}H${n(x1 - r)}A${r} ${r} 0 0 1 ${n(x1)} ${n(y0 + r)}` +
+    `V${n(y1 - r)}A${r} ${r} 0 0 1 ${n(x1 - r)} ${n(y1)}` +
+    `H${n(x0 + r)}A${r} ${r} 0 0 1 ${x0} ${n(y1 - r)}` +
+    `V${n(y0 + r)}A${r} ${r} 0 0 1 ${n(x0 + r)} ${y0}Z`
+  );
+}
 
 interface InputBarProps {
   input: string;
@@ -19,7 +39,27 @@ export const InputBar: React.FC<InputBarProps> = ({
 }) => {
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const bloccoRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const stretto = useSchermoStretto();
+  // Le misure del riquadro, bordo compreso: il tracciato dell'inchiostro le
+  // segue quando il testo va a capo e il riquadro cresce.
+  const [misure, setMisure] = useState<{ w: number; h: number } | null>(null);
+
+  useEffect(() => {
+    const el = formRef.current;
+    if (!el) return;
+    const osservatore = new ResizeObserver(([voce]) => {
+      // La misura del bordo esterno, se il browser la da'; altrimenti quella
+      // dello schermo, che pero' risente delle trasformazioni.
+      const b = voce.borderBoxSize?.[0];
+      const r = b ? null : el.getBoundingClientRect();
+      const w = b ? b.inlineSize : r!.width;
+      const h = b ? b.blockSize : r!.height;
+      setMisure((m) => (m && m.w === w && m.h === h ? m : { w, h }));
+    });
+    osservatore.observe(el);
+    return () => osservatore.disconnect();
+  }, []);
 
   /**
    * Quanto spazio occupa, dal suo bordo alto al fondo dello schermo, e lo
@@ -67,6 +107,7 @@ export const InputBar: React.FC<InputBarProps> = ({
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-canvas via-canvas/95 to-transparent max-md:from-60% pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-12 md:px-6">
       <div ref={bloccoRef} className="pointer-events-auto mx-auto max-w-3xl">
         <form
+          ref={formRef}
           onSubmit={(e) => {
             e.preventDefault();
             if (!loading) onSubmit();
@@ -76,9 +117,22 @@ export const InputBar: React.FC<InputBarProps> = ({
              arrotondato - l'arrotondamento e' di questo contenitore. Il
              risultato era un rettangolo dentro una scatola smussata.
              L'indicatore non si toglie, si sposta: chi naviga da tastiera deve
-             continuare a vedere dov'e'. */
-          className="rounded-[26px] border border-campo bg-foglio shadow-[0_12px_32px_-14px_rgba(12,27,38,0.28)] transition-[border-color,box-shadow] duration-200 hover:border-ink-3 focus-within:border-azzurro focus-within:ring-4 focus-within:ring-azzurro-3/70 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-end"
+             continuare a vedere dov'e'.
+             Al focus l'inchiostro ripassa il bordo (il disegno qui sotto, i
+             tempi in index.css, alla voce del riquadro della domanda). */
+          className="riquadro-domanda relative rounded-[26px] border border-campo bg-foglio shadow-[0_12px_32px_-14px_rgba(12,27,38,0.28)] hover:border-ink-3 focus-within:ring-4 focus-within:ring-azzurro-3/70 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-end"
         >
+          {/* Sopra il bordo, che parte un pixel fuori dal riquadro interno. */}
+          {misure && (
+            <svg
+              aria-hidden
+              className="traccia-riquadro pointer-events-none absolute -left-px -top-px overflow-visible"
+              width={misure.w}
+              height={misure.h}
+            >
+              <path d={contorno(misure.w, misure.h)} pathLength={1} />
+            </svg>
+          )}
           <textarea
             ref={areaRef}
             value={input}
