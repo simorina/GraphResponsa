@@ -4,7 +4,7 @@ Responsa risponde a domande sulla normativa della Repubblica di San Marino.
 Ogni affermazione della risposta porta un link all'atto, all'articolo e al
 comma da cui viene. Questa guida spiega come è fatto il sistema, dal portale da
 cui vengono le leggi fino alla risposta che compare nel browser. È aggiornata
-all'8 dicembre 2026 e descrive il codice di oggi. Dove un altro documento
+al 9 dicembre 2026 e descrive il codice di oggi. Dove un altro documento
 approfondisce, c'è il rimando.
 
 L'idea in una frase: **il modello non tocca mai il database.** Le leggi stanno
@@ -25,7 +25,7 @@ restituito.
 
 **L'intelligenza: l'agente e i suoi strumenti**
 - [4. L'agente](#4-lagente)
-  - [Il motore](#il-motore) · [Le istruzioni](#le-istruzioni) · [I presidi intorno al ciclo](#i-presidi-intorno-al-ciclo) · [Quanto costa](#quanto-costa)
+  - [Il motore](#il-motore) · [Le istruzioni](#le-istruzioni) · [I presidi intorno al ciclo](#i-presidi-intorno-al-ciclo) · [La memoria della conversazione](#la-memoria-della-conversazione) · [Quanto costa](#quanto-costa)
 - [5. I sette strumenti](#5-i-sette-strumenti)
   - [Come cerca `cerca_testo`](#come-cerca-cerca_testo) · [I marchi di vigenza](#i-marchi-di-vigenza)
 - [6. Dalla risposta allo schermo](#6-dalla-risposta-allo-schermo)
@@ -185,7 +185,8 @@ La lettura delle abrogazioni fatta con il modello (`ABROGA_PROPOSTO`) sta in
 
 ## 4. L'agente
 
-Il codice sta in `src/agente/agente.py` e `src/agente/doppione.py`.
+Il codice sta in `src/agente/agente.py`, `src/agente/doppione.py` e
+`src/agente/salvataggio.py`.
 
 ### Il motore
 
@@ -194,7 +195,7 @@ Il codice sta in `src/agente/agente.py` e `src/agente/doppione.py`.
 | Ciclo | `create_agent` di LangChain 1.x: il modello alterna chiamate agli strumenti e ragionamento finché non risponde. |
 | Modello | `deepseek-v4.1-flash-1017`, servito dal gateway OpenAI-compatibile di Alibaba Model Studio. Ci si parla con `ChatOpenAI` cambiando `base_url`. È **l'unico modello ammesso**: un nome senza prezzo in `PREZZI` ferma l'avvio. Il meccanismo di riserva su altri modelli esiste ma è spento per scelta (`MODELLO_RISERVA` vuoto). |
 | Impostazioni | Temperatura 0, perché la stessa domanda deve dare la stessa risposta. Ragionamento interno spento: misurato, rendeva le risposte tre volte più lente senza migliorare le fonti. |
-| Memoria | Le conversazioni sono checkpoint di LangGraph su DynamoDB. In locale, senza le variabili delle tabelle, restano in memoria. |
+| Memoria | Dentro una conversazione l'agente ricorda tutto: lo stato (messaggi e risultati degli strumenti) è un checkpoint di LangGraph su DynamoDB, salvato compresso e con una scadenza (vedi sotto). In locale, senza le variabili delle tabelle, resta in memoria. Fra una conversazione e l'altra non ricorda niente: non c'è una memoria dell'utente. |
 | Istruzioni | Il prompt `ISTRUZIONI` in `agente.py`, in sei parti (vedi sotto). |
 
 ### Le istruzioni
@@ -233,6 +234,25 @@ contro i cicli infiniti.
 l'attesa del primo token varia da 2 a 27 secondi. Se dopo 3 secondi non è
 arrivato niente, parte una seconda richiesta identica, e vince la prima che
 risponde. L'altra viene chiusa.
+
+### La memoria della conversazione
+
+Il checkpointer è `SalvataggioDynamo`, in `salvataggio.py`: il `DynamoDBSaver`
+della libreria `langgraph-checkpoint-dynamodb` con tre aggiunte. Senza di
+esse, una conversazione abbastanza lunga si sarebbe bloccata per sempre, e
+nessuna sarebbe mai stata cancellata.
+
+| | |
+|---|---|
+| Compressione | La libreria scrive a ogni passo del grafo **l'intero stato** come un solo elemento, e DynamoDB rifiuta gli elementi oltre i 400 KB. Ora stato e scritture passano per zlib: il tipo salvato porta il prefisso `z:`, e gli elementi senza prefisso si leggono come prima. Misurato con l'agente vero su tre domande di seguito, lo stato finale scende da 23 a 6 KB e le unità di scrittura da 822 a 183. `COMPRIMI_STATI=0` spegne la scrittura compressa; la lettura capisce sempre entrambi i formati. |
+| Misura | Ogni stato sopra i 64 KB grezzi lascia una riga nel log `graphresponsa.memoria`: un avviso sopra i 300 KB compressi, un errore oltre i 400. La riga riporta solo l'id della conversazione e i byte, mai il contenuto. Sono i numeri per decidere se riassumere le conversazioni lunghe. Oggi non si riassume: la potatura fra le domande basta a tenere piccolo lo stato, e il riassunto di LangChain cancellerebbe la cronologia che l'interfaccia ricostruisce dal checkpoint. |
+| Scadenza | Ogni elemento, stato e scritture, porta l'attributo `scadenza`, che il TTL di DynamoDB usa per cancellarlo: 91 giorni dall'ultima scrittura (`GIORNI_CONSERVAZIONE_CHAT` + 1). La memoria di una conversazione sparisce così un giorno **dopo** la sua riga nella barra laterale, mai prima: una riga ancora in elenco non apre mai una conversazione vuota. |
+
+**Mai tornare a un'immagine precedente a `bedb771`.** Una versione che non
+conosce il formato compresso si ferma con "Unknown serialization type:
+z:msgpack", e le conversazioni salvate dal 9 dicembre 2026 non si aprirebbero
+più. Per questo il formato è entrato in due rilasci: prima una versione che lo
+sapeva leggere (`bedb771`), poi quella che lo scrive (`7eb5c01`).
 
 ### Quanto costa
 
@@ -421,7 +441,8 @@ Il comportamento di ciascun modulo:
   Il giorno si azzera a mezzanotte, ora di Roma.
 - **Proprietà delle conversazioni.** Una conversazione si legge o si continua
   solo se è registrata a nome di chi la chiede. Un id che ha già una storia ma
-  appartiene a un altro risponde 403.
+  appartiene a un altro risponde 403. Una conversazione scaduta ma non ancora
+  cancellata dal TTL non compare più nello storico.
 - **Connessione viva.** La consultazione gira in un thread a parte. Ogni 15
   secondi di silenzio il server manda un commento SSE, perché CloudFront
   chiude le connessioni mute dopo 120. Se l'utente chiude la pagina, il thread
@@ -438,8 +459,8 @@ Il comportamento di ciascun modulo:
 
 | Tabella DynamoDB | Contenuto |
 |---|---|
-| `checkpoint`, `scritture` | I checkpoint di LangGraph: i messaggi delle conversazioni. Non scadono. |
-| `conversazioni` | L'elenco delle conversazioni di ogni utente, con il titolo. Scade dopo 90 giorni. |
+| `checkpoint`, `scritture` | I checkpoint di LangGraph: i messaggi delle conversazioni, compressi. Scadono 91 giorni dopo l'ultima scrittura (TTL su `scadenza`, attivo su entrambe le tabelle). Agli elementi scritti prima del 9 dicembre 2026 la scadenza è stata aggiunta con una passata sulle chiavi, uguale per tutti: le conversazioni vecchie e mai riprese spariranno insieme verso il 10 marzo 2027. |
+| `conversazioni` | L'elenco delle conversazioni di ogni utente, con il titolo. Scade 90 giorni dopo l'ultima domanda. |
 | `utenti` | Email, nome, primo e ultimo accesso di ogni utente. |
 | `consumi` | I contatori giornalieri e mensili. |
 | `riscontri` | I giudizi sulle risposte: utile o no, motivo, categorie d'errore, fonti. |
@@ -457,6 +478,9 @@ CloudFront.
 | File | Ruolo |
 |---|---|
 | `App.tsx` | Presentazione per chi non è dentro, poi la chat. |
+| `components/EmptyState.tsx` | La pagina vuota. Sul desktop è un indice annotato: quattro domande d'esempio, ciascuna con a margine la legge da cui arriverà la risposta. Al passaggio l'inchiostro sottolinea la domanda. Sul telefono c'è un saluto con il nome, e le domande diventano pillole che scorrono sopra il riquadro. Il testo inviato è più preciso di quello mostrato, perché nomina la legge. |
+| `volo.ts` | Il volo della domanda scelta: con le View Transitions del browser si stacca dalla pagina vuota e diventa il primo messaggio. Dove il browser non le ha, o con il movimento ridotto, la domanda parte e basta. |
+| `components/InputBar.tsx` | Il riquadro della domanda. Al focus un tratto azzurro ne ripassa il bordo in senso orario, partendo da dove comincia il testo. |
 | `auth/cognito.ts` | Accesso con email e password direttamente sull'API di Cognito (`USER_PASSWORD_AUTH`), rinnovo del token, primo accesso con cambio password. I token stanno nel `localStorage`. |
 | `hooks/useChat.ts` | Manda la domanda a `/chat` e legge gli eventi SSE. |
 | `hooks/useConversazioni.ts` | Storico e contatori di consumo. Una consultazione dello storico si scarica già al passaggio del puntatore, così al clic è quasi sempre pronta. |
@@ -494,6 +518,8 @@ Tutto sta in `eu-central-1`, tranne ciò che AWS tiene in `us-east-1`
 **Rilasciare.**
 - Backend: `aws/rilascia-backend.ps1` costruisce l'immagine, la carica su ECR
   e riavvia il servizio. Vuole Docker Desktop acceso e un `git status` pulito.
+  Per tornare indietro non si scende mai sotto `bedb771` (vedi §4, "La
+  memoria della conversazione").
 - Frontend: `aws/rilascia-frontend.ps1` fa la build, la carica su S3 e
   invalida la cache di CloudFront.
 
@@ -525,9 +551,12 @@ Aggiornarlo così com'è rimetterebbe in produzione la configurazione di allora.
 - **Cambiare modello:** si può solo passare a uno snapshot nuovo dello stesso
   modello. Prima si aggiunge la sua voce in `PREZZI`, poi si imposta `MODELLO`
   nella task definition.
-- **Cosa guardare nei log** (CloudWatch, `/ecs/graphresponsa`): gli avvisi
-  "citazioni non verificate" e le righe del doppione, che dicono quanto spesso
-  parte.
+- **Cosa guardare nei log** (CloudWatch, `/ecs/graphresponsa`):
+  - gli avvisi "citazioni non verificate";
+  - le righe del doppione, che dicono quanto spesso parte;
+  - le righe di `graphresponsa.memoria` ("stato grande", "vicino al limite",
+    "oltre il limite"), che dicono se esistono conversazioni abbastanza
+    lunghe da doverle riassumere.
 
 ## Dove approfondire
 

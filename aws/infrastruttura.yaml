@@ -325,8 +325,9 @@ Resources:
           KeyType: RANGE
       # Dal 09/12/2026 il TTL lavora: src/agente/salvataggio.py scrive
       # l'attributo `scadenza` che la libreria non scriveva, un giorno dopo la
-      # scadenza della riga della conversazione. Gli elementi scritti prima di
-      # quella data non lo hanno e non scadono da soli.
+      # scadenza della riga della conversazione. Agli elementi scritti prima
+      # di quella data l'attributo e' stato aggiunto il 09/12/2026 con una
+      # passata sulle chiavi: scadono tutti verso il 10/03/2027.
       TimeToLiveSpecification:
         AttributeName: scadenza
         Enabled: true
