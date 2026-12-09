@@ -713,8 +713,11 @@ def _checkpointer():
     if not (checkpoint and scritture):
         return InMemorySaver()
 
-    from langgraph_checkpoint_dynamodb.saver import DynamoDBSaver
-    return DynamoDBSaver(
+    # Misurato, e compresso quando COMPRIMI_STATI e' acceso: la libreria salva
+    # l'intero stato a ogni passo come un solo elemento, e DynamoDB rifiuta
+    # quelli oltre i 400 KB. Vedi salvataggio.py.
+    from .salvataggio import SalvataggioDynamo
+    return SalvataggioDynamo(
         client_config={"region_name": os.environ.get("REGIONE", "eu-central-1")},
         checkpoints_table_name=checkpoint,
         writes_table_name=scritture,
