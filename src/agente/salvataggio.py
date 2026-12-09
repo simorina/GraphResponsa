@@ -20,13 +20,14 @@ Qui si fanno due cose:
   contenuto. Sono i numeri che servono a decidere se e quando riassumere le
   conversazioni lunghe, che oggi non si possono leggere.
 
-Il formato compresso entra in due tempi, perche' una versione che non lo
-conosce non lo sa leggere ("Unknown serialization type: z:msgpack"): durante
-il cambio di versione, o tornando a un'immagine precedente, le conversazioni
-gia' scritte compresse si fermerebbero con un errore. Prima si rilascia questa
-versione con COMPRIMI_STATI spento: legge entrambi i formati, scrive quello
-vecchio, e misura gia'. Poi si accende la scrittura. Da li' in avanti si puo'
-tornare indietro solo fino alla prima delle due versioni.
+Il formato compresso e' entrato in due tempi, perche' una versione che non
+lo conosce non lo sa leggere ("Unknown serialization type: z:msgpack"):
+durante il cambio di versione, o tornando a un'immagine precedente, le
+conversazioni gia' scritte compresse si fermerebbero con un errore. Il
+09/12/2026 e' andata prima in produzione bedb771, che legge entrambi i
+formati e scrive quello vecchio; finito quel rollout, la versione successiva
+ha acceso la scrittura compressa. Da allora NON si torna a un'immagine
+precedente a bedb771: non saprebbe leggere le conversazioni.
 """
 
 import logging
@@ -38,9 +39,10 @@ from langgraph_checkpoint_dynamodb.saver import DynamoDBSaver
 
 registro = logging.getLogger("graphresponsa.memoria")
 
-# Scrivere compresso: spento finche' in produzione non gira una versione che
-# sa leggere il formato compresso (vedi sopra). Leggere, si legge sempre.
-COMPRIMI = os.environ.get("COMPRIMI_STATI", "0") == "1"
+# Scrivere compresso: acceso dal 09/12/2026, quando in produzione girava gia'
+# una versione capace di leggerlo (vedi sopra). COMPRIMI_STATI=0 lo spegne;
+# leggere, si legge sempre in entrambi i formati.
+COMPRIMI = os.environ.get("COMPRIMI_STATI", "1") == "1"
 
 # Il limite di DynamoDB per un elemento, chiavi e nomi degli attributi compresi.
 LIMITE_ELEMENTO = 400 * 1024

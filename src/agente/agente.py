@@ -713,9 +713,9 @@ def _checkpointer():
     if not (checkpoint and scritture):
         return InMemorySaver()
 
-    # Misurato, e compresso quando COMPRIMI_STATI e' acceso: la libreria salva
-    # l'intero stato a ogni passo come un solo elemento, e DynamoDB rifiuta
-    # quelli oltre i 400 KB. Vedi salvataggio.py.
+    # Compresso e misurato: la libreria salva l'intero stato a ogni passo come
+    # un solo elemento, e DynamoDB rifiuta quelli oltre i 400 KB. Vedi
+    # salvataggio.py (COMPRIMI_STATI=0 spegne la compressione).
     from .salvataggio import SalvataggioDynamo
     return SalvataggioDynamo(
         client_config={"region_name": os.environ.get("REGIONE", "eu-central-1")},
