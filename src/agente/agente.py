@@ -79,6 +79,17 @@ PENSIERO_SPENTO = {"spento", "off", "none", ""}
 # Dopo quanti secondi senza risposta il gateway riceve una richiesta gemella
 # (agente/doppione.py); 0 la spegne.
 RITARDO_DOPPIONE = float(os.environ.get("RITARDO_DOPPIONE", "3"))
+# Quanto si aspetta il gateway. Fino al 10/12/2026 non c'era un limite: il
+# client OpenAI senza timeout aspetta per sempre, e una risposta piantata a
+# meta' - connessione aperta, niente dati - teneva la consultazione appesa
+# finche' l'utente non chiudeva la pagina. Il battito del server ogni 15
+# secondi impediva perfino a CloudFront di chiuderla, e il thread restava
+# vivo. Il silenzio vale prima del primo frammento e fra un frammento e
+# l'altro: la coda del gateway e' arrivata a 27 secondi misurati, 90 lasciano
+# margine. Scaduto, la domanda finisce con un errore che il frontend spiega
+# ("Il fornitore del modello non ha risposto").
+TIMEOUT_CONNESSIONE = float(os.environ.get("TIMEOUT_CONNESSIONE", "10"))
+TIMEOUT_SILENZIO = float(os.environ.get("TIMEOUT_SILENZIO", "90"))
 # Alla chiamata numero GIRI_PRIMA_DI_CHIUDERE della stessa domanda il modello
 # risponde senza strumenti (ChiudiDopoTroppiGiri). In produzione le domande
 # DeepSeek ne usavano 4 di mediana e 6 al 75esimo percentile; le code arrivavano
@@ -784,12 +795,18 @@ def agente(nome=None):
         # (agente/doppione.py) decide su quello. `stream_usage` riporta i
         # token nell'ultimo frammento, senza il quale il conto andrebbe a
         # zero.
+        # Il Timeout di openai e non quello di httpx: dalla 3.x openai usa
+        # httpx2, e un httpx.Timeout lo rifiuta con un TypeError a ogni
+        # chiamata (provato nell'immagine del servizio il 10/12/2026).
+        from openai import Timeout
         from .doppione import ChatConDoppione
         chiave = os.environ.get("QWEN_API_KEY") or os.environ["DASHSCOPE_API_KEY"]
         spento = RAGIONAMENTO in PENSIERO_SPENTO
         corpo = {"max_tokens": 16000, **({"enable_thinking": False} if spento else {})}
         modello = ChatConDoppione(model=nome, temperature=TEMPERATURA,
                                   base_url=QWEN_BASE, api_key=chiave,
+                                  timeout=Timeout(TIMEOUT_SILENZIO,
+                                                  connect=TIMEOUT_CONNESSIONE),
                                   streaming=True, stream_usage=True,
                                   ritardo_doppione=RITARDO_DOPPIONE,
                                   extra_body=corpo,

@@ -235,6 +235,12 @@ l'attesa del primo token varia da 2 a 27 secondi. Se dopo 3 secondi non è
 arrivato niente, parte una seconda richiesta identica, e vince la prima che
 risponde. L'altra viene chiusa.
 
+**Il timeout**: ogni richiesta al gateway ha 10 secondi per aprire la
+connessione e al massimo 90 secondi di silenzio, prima del primo frammento e
+fra un frammento e l'altro (`TIMEOUT_CONNESSIONE`, `TIMEOUT_SILENZIO`).
+Scaduti, la domanda finisce con un errore invece di restare appesa. Fino al
+10 dicembre 2026 non c'era un limite.
+
 ### La memoria della conversazione
 
 Il checkpointer è `SalvataggioDynamo`, in `salvataggio.py`: il `DynamoDBSaver`
