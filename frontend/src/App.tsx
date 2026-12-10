@@ -51,7 +51,9 @@ export function App() {
   // quando serve. Prima si partiva aperti ovunque, e la prima cosa da fare
   // entrando da telefono era chiuderla.
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
-  const [fonteAperta, setFonteAperta] = useState<Fonte | null>(null);
+  // La fonte aperta e il riferimento cliccato, da cui la finestra nasce.
+  const [fonteAperta, setFonteAperta] =
+    useState<{ fonte: Fonte; origine: HTMLElement | null } | null>(null);
   // Cresce a ogni consultazione aperta o cominciata: la lista dei messaggi si
   // rimonta ed entra (vedi MessageList).
   const [vista, setVista] = useState(0);
@@ -349,7 +351,7 @@ export function App() {
             chiudiSidebarSuMobile();
             sendMessage(p);
           }}
-          onSelectSource={setFonteAperta}
+          onSelectSource={(fonte, origine) => setFonteAperta({ fonte, origine: origine ?? null })}
           loading={loading}
           conversazione={conversazione || null}
           nomeUtente={storico.fase === 'pronto' ? storico.utente?.nome ?? null : null}
@@ -366,7 +368,11 @@ export function App() {
         />
       </main>
 
-      <SourceDrawer source={fonteAperta} onClose={() => setFonteAperta(null)} />
+      <SourceDrawer
+        source={fonteAperta?.fonte ?? null}
+        origine={fonteAperta?.origine ?? null}
+        onClose={() => setFonteAperta(null)}
+      />
     </div>
   );
 }

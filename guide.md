@@ -372,7 +372,7 @@ come SSE:
 | `fonti_lette` | I commi appena letti, perché le citazioni della bozza trovino subito la loro fonte. |
 | `bozza` | Pezzi della risposta mentre il modello la scrive. Le frasi di servizio ("Verifico...") vengono trattenute e scartate. |
 | `testo` | La risposta rifinita, che sostituisce la bozza. |
-| `fonti` | Tutte le fonti della risposta, per il pannello laterale. |
+| `fonti` | Tutte le fonti della risposta, per la finestra delle fonti. |
 | `fine` | Token, costo, id della conversazione, eventuali citazioni sospette. |
 | `errore` | Qualcosa è andato storto. Porta comunque il conto dei giri fatti, che il gateway ha fatturato. |
 
@@ -401,8 +401,9 @@ marcatore che non corrisponde a una fonte consultata non diventa mai un link.
 
 ### Il PDF
 
-Cliccando una fonte si apre il pannello laterale con il testo del comma e il
-link al PDF. `GET /documenti/{norma}/{articolo}` scarica il PDF originale dal
+Cliccando una citazione si apre la finestra della fonte, al centro dello
+schermo, con il testo del comma e il link al PDF. Sul telefono è un foglio che
+sale dal basso. `GET /documenti/{norma}/{articolo}` scarica il PDF originale dal
 portale e lo rimanda al browser perché si apra nel visualizzatore. Per i testi
 coordinati estrae il PDF giusto dallo ZIP e salta alla pagina dell'articolo.
 
@@ -491,10 +492,10 @@ CloudFront.
 | `hooks/useChat.ts` | Manda la domanda a `/chat` e legge gli eventi SSE. |
 | `hooks/useConversazioni.ts` | Storico e contatori di consumo. Una consultazione dello storico si scarica già al passaggio del puntatore, così al clic è quasi sempre pronta. |
 | `components/MessageList.tsx` | La consultazione sullo schermo: si rimonta a ogni cambio, si posiziona prima di essere disegnata e segue la risposta solo se l'occhio era in fondo. |
-| `components/MessageItem.tsx` | La risposta: Markdown con `marked`, ripulito con DOMPurify, e citazioni cliccabili. |
+| `components/MessageItem.tsx` | La risposta: Markdown con `marked`, ripulito con DOMPurify, e citazioni cliccabili. L'HTML si ricalcola solo quando cambiano testo o fonti: React 19 riscrive l'innerHTML a ogni oggetto nuovo, e prima lo faceva a ogni tasto premuto nel riquadro della domanda. |
 | `citazioni.ts` | Trasforma i marcatori in link, scartando quelli senza fonte. |
 | `components/ThinkingTrail.tsx`, `Avanzamento.tsx` | Il percorso della consultazione, dal vivo. |
-| `components/SourceDrawer.tsx` | Il pannello con il comma e il PDF. |
+| `components/SourceDrawer.tsx`, `finestra.ts` | La fonte citata, con il comma e il PDF. Dal tablet in su è una finestra al centro che nasce dal riferimento cliccato e ci rientra alla chiusura (l'animazione è in `finestra.ts`, con le Web Animations). Sul telefono è un foglio dal basso, che si chiude trascinandolo. |
 | `components/Riscontro.tsx` | Il giudizio sulla risposta, con le categorie d'errore tipiche. |
 | `errori.ts` | Traduce gli errori tecnici del server in frasi per l'utente. |
 

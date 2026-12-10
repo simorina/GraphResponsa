@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Copy, Check, AlertTriangle } from 'lucide-react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -20,7 +20,8 @@ interface MessageItemProps {
   indice: number;
   domandaPrecedente: string;
   conversazione: string | null;
-  onSelectSource: (source: Fonte) => void;
+  /** `origine` e' il riferimento cliccato: la finestra della fonte nasce da li'. */
+  onSelectSource: (source: Fonte, origine?: HTMLElement) => void;
 }
 
 export const MessageItem: React.FC<MessageItemProps> = ({
@@ -31,6 +32,26 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   onSelectSource,
 }) => {
   const [copiato, setCopiato] = useState(false);
+
+  // L'HTML della risposta, ricalcolato solo quando cambiano testo o fonti.
+  // React 19 riscrive l'innerHTML ogni volta che riceve un oggetto
+  // dangerouslySetInnerHTML nuovo, anche con lo stesso testo: fino al
+  // 10/12/2026 ogni tasto premuto nel riquadro della domanda rileggeva il
+  // markdown di tutte le risposte, le ripassava a DOMPurify e ne ricreava i
+  // nodi. Una selezione nella risposta si perdeva, e il riferimento appena
+  // cliccato spariva dalla pagina prima che la finestra della fonte potesse
+  // nascerne.
+  const html = useMemo(() => {
+    if (message.role === 'user' || !message.content) return null;
+    // Mentre si scrive, un marcatore puo' essere a meta' ("{{cita:L-30-19"):
+    // si tiene fuori finche' non e' chiuso, invece di mostrarlo come testo.
+    const testo = message.isStreaming ? senzaMarcatoreAperto(message.content) : message.content;
+    return {
+      __html: DOMPurify.sanitize(
+        marked.parse(inserisciCitazioniInline(testo, message.fonti ?? [])) as string,
+      ),
+    };
+  }, [message.role, message.content, message.isStreaming, message.fonti]);
 
   const copia = async () => {
     try {
@@ -53,9 +74,6 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   }
 
   const fonti = message.fonti ?? [];
-  // Mentre si scrive, un marcatore puo' essere a meta' ("{{cita:L-30-19"): si
-  // tiene fuori finche' non e' chiuso, invece di mostrarlo come testo.
-  const testo = message.isStreaming ? senzaMarcatoreAperto(message.content) : message.content;
 
   // Il server manda l'eccezione grezza: qui diventa una frase che dice cosa e'
   // successo e cosa fare, e il grezzo resta sotto "Dettaglio tecnico".
@@ -65,7 +83,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
     const bottone = (e.target as HTMLElement).closest('.cita-inline') as HTMLElement | null;
     if (!bottone) return;
     const trovata = trovaFonteDaDataset(bottone.dataset, fonti);
-    if (trovata) onSelectSource(trovata);
+    if (trovata) onSelectSource(trovata, bottone);
   };
 
   return (
@@ -89,15 +107,11 @@ export const MessageItem: React.FC<MessageItemProps> = ({
             toglie script, gestori di eventi e link javascript:, e lascia il
             resto com'era: il markdown e i bottoni delle citazioni, che usano
             solo class, title e data-*, ammessi di suo. */}
-        {message.content ? (
+        {html ? (
           <div
             className="prose-legal select-text"
             onClick={gestisciClickCitazione}
-            dangerouslySetInnerHTML={{
-              __html: DOMPurify.sanitize(
-                marked.parse(inserisciCitazioniInline(testo, fonti)) as string,
-              ),
-            }}
+            dangerouslySetInnerHTML={html}
           />
         ) : null}
 

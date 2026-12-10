@@ -261,37 +261,49 @@ body {
   animation-delay: calc(var(--i, 0) * 55ms);
 }
 
-/* ── Il pannello della fonte ─────────────────────────────────────
-   Entra ed esce dal suo bordo, coi tempi della barra laterale. Sul telefono
-   e' un foglio che sale dal basso, come quelli di sistema: la mano sta in
-   basso, e da li' lo si chiude trascinandolo. Da sm in su entra da destra.
-   Prima usciva in un fotogramma, perche' chiuderlo lo smontava subito.
+/* ── La fonte ─────────────────────────────────────────────────────
+   Da sm in su e' una finestra al centro, che nasce dal riferimento cliccato:
+   l'animazione sta in src/finestra.ts. Sul telefono e' un foglio che sale
+   dal basso, come quelli di sistema: la mano sta in basso, e da li' lo si
+   chiude trascinandolo. Prima usciva in un fotogramma, perche' chiuderlo lo
+   smontava subito.
 
-   Le entrate non tengono lo stato finale (fill backwards). Con "both"
-   l'animazione finita continuava a imporre transform: none, che vince sullo
-   stile in linea, e il foglio trascinato non seguiva il dito. */
+   Le entrate del foglio non tengono lo stato finale (fill backwards). Con
+   "both" l'animazione finita continuava a imporre transform: none, che vince
+   sullo stile in linea, e il foglio trascinato non seguiva il dito. */
 @keyframes foglio-in { from { transform: translate3d(0, 100%, 0); } }
 @keyframes foglio-out {
   from { transform: translate3d(0, var(--lasciato, 0px), 0); }
   to   { transform: translate3d(0, 100%, 0); }
 }
-@keyframes pannello-in  { from { transform: translate3d(100%, 0, 0); } }
-@keyframes pannello-out { to   { transform: translate3d(100%, 0, 0); } }
 @keyframes veil-in  { from { opacity: 0; } }
 @keyframes veil-out { to   { opacity: 0; } }
 
 .fonte-entra { animation: foglio-in 0.46s var(--ease-cassetto) backwards; }
 .fonte-esce  { animation: foglio-out 0.34s var(--ease-cassetto) forwards; }
-@media (min-width: 640px) {
-  .fonte-entra { animation-name: pannello-in; }
-  .fonte-esce  { animation-name: pannello-out; }
-}
 /* Lasciato a meta' strada, il foglio torna su scivolando invece di saltare. */
-@media (max-width: 639px) {
-  .fonte-foglio { transition: transform 0.36s var(--ease-cassetto); }
-}
+.fonte-foglio { transition: transform 0.36s var(--ease-cassetto); }
 .veil-in  { animation: veil-in 0.46s var(--ease-cassetto) backwards; }
 .veil-out { animation: veil-out 0.34s var(--ease-cassetto) forwards; }
+
+/* L'ombra della finestra. Mentre vola la scheda e' ritagliata, e il
+   ritaglio taglia anche la sua ombra: per quei 600 ms l'ombra la porta il
+   guscio, come drop-shadow, che segue la forma ritagliata. A finestra
+   aperta torna sulla scheda: un drop-shadow ridisegnato a ogni scorrimento
+   del testo costerebbe fotogrammi. Le due ombre hanno gli stessi valori,
+   e il passaggio non si vede. */
+.scheda-fonte {
+  box-shadow: 0 2px 6px rgb(12 27 38 / 0.06), 0 32px 64px -12px rgb(12 27 38 / 0.3);
+}
+.finestra-fonte.in-volo {
+  filter: drop-shadow(0 2px 3px rgb(12 27 38 / 0.06)) drop-shadow(0 26px 30px rgb(12 27 38 / 0.24));
+}
+:root[data-tema="scuro"] .scheda-fonte {
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.3), 0 32px 64px -12px rgb(0 0 0 / 0.6);
+}
+:root[data-tema="scuro"] .finestra-fonte.in-volo {
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.3)) drop-shadow(0 26px 30px rgb(0 0 0 / 0.5));
+}
 
 /* ── Il cambio di consultazione ──────────────────────────────────
    Una consultazione aperta dallo storico entra tutta insieme, senza

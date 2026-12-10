@@ -8,7 +8,7 @@ import { inVoloOra } from '../volo';
 interface MessageListProps {
   messages: Message[];
   onSelectPrompt: (prompt: string) => void;
-  onSelectSource: (source: Fonte) => void;
+  onSelectSource: (source: Fonte, origine?: HTMLElement) => void;
   loading: boolean;
   conversazione: string | null;
   /** Il nome di chi consulta, per il saluto della pagina vuota. */
