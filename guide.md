@@ -480,11 +480,15 @@ Le conversazioni non stanno in Neo4j: ricaricare il grafo le cancellerebbe.
 ## 8. Il frontend
 
 In `frontend/`: React 19, Vite e Tailwind 4. Viene servito come file statici da S3 attraverso
-CloudFront.
+CloudFront. Le animazioni della presentazione e dell'accesso usano `motion` (l'erede di Framer
+Motion), caricato con `LazyMotion` e solo da chi non è dentro: la chat non lo scarica.
 
 | File | Ruolo |
 |---|---|
-| `App.tsx` | Presentazione per chi non è dentro, poi la chat. |
+| `App.tsx` | Presentazione per chi non è dentro, poi la chat. Presentazione e accesso sono pezzi a parte, scaricati in anticipo da chi non è dentro e letti con `use()`: una volta arrivati si disegnano subito, senza la pagina d'attesa. |
+| `components/Presentazione.tsx`, `components/presentazione/` | La pagina per chi non è dentro, raccontata con lo scorrimento. Il titolo entra parola per parola; una barra di vetro compare quando il primo schermo esce e segna la sezione in cui si è. Il racconto della consultazione (`Racconto.tsx`) dal desktop resta fermo mentre si scorre: la domanda si scrive, parte, le fonti si leggono, arriva la risposta e si apre il comma. Sul telefono lo stesso racconto va da solo, a tempo. Le figure si raddrizzano entrando (`Posa.tsx`) e seguono il puntatore dove c'è un mouse. |
+| `components/Accesso.tsx` | L'accesso, nello stesso stile: titolo diverso per ogni passo (accesso, password smarrita, primo accesso), e il titolo resta fermo mentre il modulo cambia sotto. |
+| `passaggio.ts` | Il passaggio fra presentazione e accesso, con le View Transitions: una pagina sfuma, l'altra entra, e il pannello scuro col prisma resta dov'è. Con il movimento ridotto, o senza View Transitions, si cambia pagina e basta. |
 | `components/EmptyState.tsx` | La pagina vuota. Sul desktop è un indice annotato: quattro domande d'esempio, ciascuna con a margine la legge da cui arriverà la risposta. Al passaggio l'inchiostro sottolinea la domanda. Sul telefono c'è un saluto con il nome, e le domande diventano pillole che scorrono sopra il riquadro. Il testo inviato è più preciso di quello mostrato, perché nomina la legge. |
 | `volo.ts` | Il volo della domanda scelta: con le View Transitions del browser si stacca dalla pagina vuota e diventa il primo messaggio. Dove il browser non le ha, o con il movimento ridotto, la domanda parte e basta. |
 | `components/InputBar.tsx` | Il riquadro della domanda. Al focus un tratto azzurro ne ripassa il bordo in senso orario, partendo da dove comincia il testo. |
