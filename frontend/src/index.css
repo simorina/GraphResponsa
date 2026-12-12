@@ -53,6 +53,11 @@
   --color-rosso: #a33a28;
   --color-rosso-2: #f6ece9;
 
+  /* Il blu notte del prisma: il fondo del racconto e la barra che ci passa
+     sopra. Non cambia col tema: la presentazione e' sempre chiara, e il
+     notte e' gia' il suo scuro. */
+  --color-notte: #061f2f;
+
   --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", monospace;
   --font-editorial: "Newsreader", Georgia, "Times New Roman", serif;
@@ -568,6 +573,26 @@ body {
 @keyframes volo-appare { from { opacity: 0; } }
 @keyframes volo-sale { from { opacity: 0; translate: 0 8px; } }
 
+/* ── Il passaggio fra presentazione e accesso (passaggio.ts) ─────
+   La pagina che se ne va sale appena e si spegne; quella che arriva si
+   accende, e le sue entrate (le parole che si mettono a fuoco) fanno il
+   resto. Il prisma, quando passa, resta fermo e cambia solo cio' che ci sta
+   sopra: la dissolvenza di serie, allungata. Di serie e non su misura,
+   perche' somma le due foto (plus-lighter) e un prisma uguale prima e dopo
+   resta pieno per tutto il passaggio; con tempi diversi fra le due, a meta'
+   si vedrebbe il bianco della pagina. Tutto sotto .passaggio, per non
+   toccare il volo della domanda. */
+.passaggio::view-transition-old(root) { animation: passaggio-esce 0.28s var(--ease-cassetto) both; }
+.passaggio::view-transition-new(root) { animation: passaggio-entra 0.42s var(--ease-out-expo) 0.06s both; }
+.passaggio::view-transition-group(prisma),
+.passaggio::view-transition-old(prisma),
+.passaggio::view-transition-new(prisma) {
+  animation-duration: 0.55s;
+  animation-timing-function: var(--ease-cassetto);
+}
+@keyframes passaggio-esce { to { opacity: 0; translate: 0 -10px; } }
+@keyframes passaggio-entra { from { opacity: 0; } }
+
 /* ── Pagina d'accesso ──────────────────────────────────────────
    Un errore scuote il riquadro una volta, come un "no" col capo: si capisce
    che il tentativo e' stato respinto anche senza leggere. */
@@ -697,18 +722,34 @@ body {
 }
 .rete-dissolvi { opacity: 0; transition: opacity 0.9s var(--ease-out-expo); transition-delay: calc(0.4s + var(--i, 0) * 140ms); }
 .visibile .rete-dissolvi { opacity: 1; }
+/* I nodi arrivano quando il loro tratto li ha raggiunti, con un filo di
+   molla: sono piccoli, e la molla qui si legge come uno scatto in posizione. */
+.rete-nodo {
+  opacity: 0;
+  transform: scale(0.6);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: opacity 0.5s var(--ease-out-expo), transform 0.7s var(--ease-molla);
+  transition-delay: calc(0.55s + var(--i, 0) * 140ms);
+}
+.visibile .rete-nodo { opacity: 1; transform: none; }
 @keyframes anello { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.9; } }
 .respira-anello { animation: anello 3.2s ease-in-out infinite; }
 
 /* Il passo citato, evidenziato come a matita. */
 .evidenzia {
-  background-image: linear-gradient(transparent 58%, var(--color-azzurro-3) 58%);
+  background-image: linear-gradient(transparent 50%, var(--color-azzurro-3) 50%);
+  /* La larghezza la muove chi mostra il comma (lo scorrimento, nella
+     presentazione); senza, il tratto e' intero. */
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {
   [data-rivela] { opacity: 1; transform: none; }
   .rete-tratto { stroke-dasharray: none; stroke-dashoffset: 0; }
   .rete-dissolvi { opacity: 1; }
+  .rete-nodo { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -3,6 +3,7 @@ import {
   AlertTriangle, ArrowRight, AtSign, Building2, CalendarCheck, Check, CircleAlert, CircleCheck,
   MessageSquareText, MonitorPlay, UserRound, BadgeCheck,
 } from 'lucide-react';
+import { Etichetta as NomeSezione } from './presentazione/comuni';
 
 /**
  * "Prenota una demo": il modulo per chi non ha ancora un account.
@@ -94,17 +95,14 @@ export const PrenotaDemo: React.FC = () => {
   const bloccato = stato === 'invio';
 
   return (
-    <section id="demo" className="scroll-mt-6 border-t border-line">
-      <div className="mx-auto grid max-w-[1240px] grid-cols-1 gap-12 px-5 py-20 sm:px-10 md:py-28 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-20 lg:px-16">
+    <section id="demo" className="scroll-mt-16 border-t border-line">
+      <div className="mx-auto grid max-w-[1240px] grid-cols-1 gap-12 px-5 py-20 sm:px-10 md:py-32 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-20 lg:px-16">
         <div data-rivela className="lg:pt-4">
-          <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.16em] text-ink-3">
-            <span className="h-px w-6 bg-azzurro" />
-            Prenota una demo
-          </div>
-          <h2 className="mt-5 max-w-[16ch] text-[34px] font-medium leading-[1.08] tracking-[-0.035em] text-ink sm:text-[42px]">
-            Vedilo al lavoro sulle <span className="text-azzurro">tue domande</span>.
+          <NomeSezione>Prenota una demo</NomeSezione>
+          <h2 className="mt-4 max-w-[16ch] text-[34px] font-semibold leading-[1.06] tracking-[-0.04em] text-ink sm:text-[44px] lg:text-[50px]">
+            Vedilo al lavoro sulle tue domande.
           </h2>
-          <p className="mt-5 max-w-[46ch] text-[15.5px] leading-relaxed text-ink-2">
+          <p className="mt-5 max-w-[46ch] text-[16.5px] leading-relaxed text-ink-2">
             Ti mostriamo Responsa con i casi che incontri ogni giorno: le norme che
             consulti, le domande che ti fanno. Scegli tu cosa chiedere.
           </p>

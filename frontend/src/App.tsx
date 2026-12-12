@@ -1,6 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { Accesso } from './components/Accesso';
-import { Presentazione } from './components/Presentazione';
+import { Suspense, use, useState, useEffect, useCallback, useRef } from 'react';
+import type { ReactPromise } from 'react';
 import { autenticato, configurato, token } from './auth/cognito';
 import { Sidebar } from './components/Sidebar';
 import { MessageList } from './components/MessageList';
@@ -9,12 +8,56 @@ import { SourceDrawer } from './components/SourceDrawer';
 import { useChat } from './hooks/useChat';
 import { useChiusuraIndietro, useSchermoStretto } from './hooks/useMobile';
 import { mostraTema, temaSalvato } from './tema';
+import { passaggio } from './passaggio';
 import { useConversazioni, caricaConversazione, precaricaConversazione } from './hooks/useConversazioni';
 import { Sigillo } from './components/Sigillo';
 import { IconaPannello, IconaPenna } from './components/Icone';
 import type { Fonte } from './types';
 
 type Sessione = 'verifica' | 'dentro' | 'fuori';
+
+/**
+ * Presentazione e accesso sono pezzi a parte, con la libreria del movimento
+ * che serve solo a loro: chi e' gia' dentro non li scarica. Chi non ha una
+ * sessione salvata vedra' di sicuro l'una e forse l'altro, e i due pezzi
+ * partono subito, mentre si controlla la sessione.
+ *
+ * Non React.lazy: la promessa porta il suo stato (status, value), e use() la
+ * legge. Arrivato il pezzo, la pagina si disegna nello stesso giro, senza
+ * passare dall'attesa: il passaggio fra le due pagine (passaggio.ts) fotografa
+ * la pagina d'arrivo subito dopo averla disegnata, e fotograferebbe l'attesa.
+ */
+function segnata<T>(p: Promise<T>): ReactPromise<T> {
+  const s = p as unknown as { status: string; value?: T; reason?: unknown };
+  s.status = 'pending';
+  p.then((v) => { s.status = 'fulfilled'; s.value = v; }, (e) => { s.status = 'rejected'; s.reason = e; });
+  return p as unknown as ReactPromise<T>;
+}
+let pezzoPresentazione: ReactPromise<typeof import('./components/Presentazione')> | null = null;
+let pezzoAccesso: ReactPromise<typeof import('./components/Accesso')> | null = null;
+const caricaPresentazione = () => (pezzoPresentazione ??= segnata(import('./components/Presentazione')));
+const caricaAccesso = () => (pezzoAccesso ??= segnata(import('./components/Accesso')));
+if (configurato() && !autenticato()) {
+  void caricaPresentazione();
+  void caricaAccesso();
+}
+
+const Presentazione = (props: { onAccedi: () => void }) => {
+  const { Presentazione: Pagina } = use(caricaPresentazione());
+  return <Pagina {...props} />;
+};
+const Accesso = (props: { onEntrato: () => void }) => {
+  const { Accesso: Pagina } = use(caricaAccesso());
+  return <Pagina {...props} />;
+};
+
+/** L'attesa col sigillo: mentre si controlla la sessione, o arriva la presentazione. */
+const Attesa = () => (
+  <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-5 bg-canvas">
+    <Sigillo className="h-9 w-9" animato />
+    <div className="skeleton h-[5px] w-24 rounded-full" />
+  </div>
+);
 
 // Il segno che in questa sessione del browser l'accesso e' gia' stato chiesto.
 const ACCESSO_CHIESTO = 'gr_accesso_chiesto';
@@ -28,20 +71,46 @@ const INDIRIZZO_ACCESSO = '#accesso';
 
 function useAccessoAperto(): [boolean, (aperto: boolean) => void] {
   const [aperto, setAperto] = useState(() => window.location.hash === INDIRIZZO_ACCESSO);
+  // Il valore di adesso, fuori dal ciclo di React: l'ascolto dell'indirizzo
+  // deve sapere se la pagina e' gia' quella giusta, anche nel giro in cui
+  // "Accedi" l'ha appena cambiata.
+  const ora = useRef(aperto);
+  const imposta = useCallback((v: boolean) => {
+    ora.current = v;
+    setAperto(v);
+  }, []);
+
+  // Il passaggio parte quando il pezzo della pagina d'arrivo c'e': se mancasse,
+  // la foto d'arrivo sarebbe l'attesa. Se non arriva, si cambia senza.
+  const passaA = useCallback((v: boolean, cambia: () => void) => {
+    (v ? caricaAccesso() : caricaPresentazione()).then(() => passaggio(cambia), cambia);
+  }, []);
+
   useEffect(() => {
-    const segui = () => setAperto(window.location.hash === INDIRIZZO_ACCESSO);
+    // Il tasto indietro e il marchio dell'accesso (href="#") cambiano solo
+    // l'indirizzo: la pagina la cambia questo ascolto.
+    const segui = () => {
+      const v = window.location.hash === INDIRIZZO_ACCESSO;
+      if (v !== ora.current) passaA(v, () => imposta(v));
+    };
     window.addEventListener('hashchange', segui);
     return () => window.removeEventListener('hashchange', segui);
-  }, []);
+  }, [imposta, passaA]);
+
   const apri = useCallback((si: boolean) => {
     if (si) {
-      window.location.hash = INDIRIZZO_ACCESSO;
-      window.scrollTo(0, 0);
+      passaA(true, () => {
+        window.location.hash = INDIRIZZO_ACCESSO;
+        imposta(true);
+        // Subito, non con lo scorrimento morbido della pagina: la foto d'arrivo
+        // va presa dall'alto.
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
     } else {
       history.replaceState(null, '', window.location.pathname + window.location.search);
-      setAperto(false);
+      imposta(false);
     }
-  }, []);
+  }, [imposta, passaA]);
   return [aperto, apri];
 }
 
@@ -184,27 +253,28 @@ export function App() {
   // copre davvero: da tablet in su sta accanto e non c'e' nulla da chiudere.
   useChiusuraIndietro(stretto && sidebarOpen, chiudiSidebarSuMobile);
 
-  if (sessione === 'verifica') {
-    return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-5 bg-canvas">
-        <Sigillo className="h-9 w-9" animato />
-        <div className="skeleton h-[5px] w-24 rounded-full" />
-      </div>
-    );
-  }
+  if (sessione === 'verifica') return <Attesa />;
 
   if (sessione === 'fuori') {
-    if (!accessoAperto) return <Presentazione onAccedi={() => apriAccesso(true)} />;
+    if (!accessoAperto) {
+      return (
+        <Suspense fallback={<Attesa />}>
+          <Presentazione onAccedi={() => apriAccesso(true)} />
+        </Suspense>
+      );
+    }
     return (
-      <Accesso
-        onEntrato={() => {
-          sessionStorage.setItem(ACCESSO_CHIESTO, '1');
-          // Dentro l'app l'indirizzo torna pulito: #accesso non vuol dire
-          // piu' nulla, e ricaricando si resterebbe comunque dentro.
-          apriAccesso(false);
-          setSessione('dentro');
-        }}
-      />
+      <Suspense fallback={<Attesa />}>
+        <Accesso
+          onEntrato={() => {
+            sessionStorage.setItem(ACCESSO_CHIESTO, '1');
+            // Dentro l'app l'indirizzo torna pulito: #accesso non vuol dire
+            // piu' nulla, e ricaricando si resterebbe comunque dentro.
+            apriAccesso(false);
+            setSessione('dentro');
+          }}
+        />
+      </Suspense>
     );
   }
 

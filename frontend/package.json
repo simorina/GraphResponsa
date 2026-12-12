@@ -24,6 +24,7 @@
     "dompurify": "^3.5.1",
     "lucide-react": "^1.38.0",
     "marked": "^18.0.11",
+    "motion": "^15.0.2",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "tailwind-merge": "^3.6.0"
