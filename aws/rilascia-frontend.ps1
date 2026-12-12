@@ -126,8 +126,10 @@ try {
     $r = Invoke-WebRequest -Uri $Sito -UseBasicParsing -TimeoutSec 30
     if ($r.StatusCode -eq 200) { Bene "la pagina risponde 200" } else { Nota "la pagina risponde $($r.StatusCode)"; $esito = 1 }
     # Il nome del pacchetto e' nell'HTML: se e' quello appena costruito, la
-    # pagina servita e' la nuova e non una copia in cache.
-    $atteso = (Get-ChildItem frontend/dist/assets -Filter '*.js' | Select-Object -First 1).Name
+    # pagina servita e' la nuova e non una copia in cache. Si cerca quello
+    # d'ingresso, index-*.js: i pezzi caricati dopo (Accesso-*.js e gli altri)
+    # l'HTML non li nomina, e in ordine alfabetico vengono prima.
+    $atteso = (Get-ChildItem frontend/dist/assets -Filter 'index-*.js' | Select-Object -First 1).Name
     if ($r.Content -match [regex]::Escape($atteso)) { Bene "serve il pacchetto nuovo ($atteso)" }
     else { Nota "la pagina non nomina ${atteso}: potrebbe essere ancora in cache"; $esito = 1 }
 } catch { Nota "la pagina non risponde: $($_.Exception.Message)"; $esito = 1 }
