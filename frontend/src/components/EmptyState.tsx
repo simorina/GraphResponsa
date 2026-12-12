@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowUp, Briefcase, Landmark, Sprout, Vote } from 'lucide-react';
 import { Sigillo } from './Sigillo';
+import { TitoloAFuoco } from './TitoloAFuoco';
 import { inVolo } from '../volo';
 
 interface EmptyStateProps {
@@ -75,19 +76,21 @@ function saluto(nome?: string | null): string {
  * risposta promette. Fino all'08/12/2026 le righe erano numerate 01-04 (ma
  * non sono una sequenza), portavano la materia in maiuscolo e una freccia
  * da link esterno, e nominavano un argomento invece della domanda che il clic
- * avrebbe mandato. Il titolo e' in serif come il saluto del telefono, senza
- * la parola colorata.
+ * avrebbe mandato.
+ *
+ * Dal 12/12/2026 i titoli parlano come la presentazione e l'accesso: il
+ * saluto e' l'etichetta azzurra sopra il titolo (sul telefono e' il titolo
+ * stesso), e il titolo e' nel bastoni, pieno e stretto, e si mette a fuoco
+ * parola per parola. Prima erano in serif: il serif resta alle leggi a
+ * margine, che sono testo di legge.
  */
 export const EmptyState: React.FC<EmptyStateProps> = ({ onSelectPrompt, nomeUtente }) => (
   <div className="flex flex-1 flex-col md:px-1">
     {/* ── Telefono ─────────────────────────────────────────────── */}
     <div className="flex flex-1 flex-col items-center justify-center px-2 pb-6 text-center md:hidden">
       <Sigillo className="rise h-11 w-11" />
-      <h1
-        className="rise mt-5 font-editorial text-[31px] font-normal leading-[1.15] tracking-[-0.01em] text-ink"
-        style={{ ['--i' as string]: 1 }}
-      >
-        {saluto(nomeUtente)}
+      <h1 className="mt-5 text-[31px] font-semibold leading-[1.08] tracking-[-0.04em] text-ink">
+        <TitoloAFuoco testo={`${saluto(nomeUtente)}.`} ritardo={120} passo={70} />
       </h1>
       <p
         className="rise mt-2.5 max-w-[30ch] text-[15px] leading-relaxed text-ink-2"
@@ -123,15 +126,18 @@ export const EmptyState: React.FC<EmptyStateProps> = ({ onSelectPrompt, nomeUten
     {/* ── Desktop: l'indice annotato ───────────────────────────── */}
     <div className="hidden md:mt-auto md:block">
       <Sigillo className="rise h-9 w-9" />
-      <h1
-        className="rise mt-7 max-w-[21ch] text-balance font-editorial text-[48px] font-normal leading-[1.05] tracking-[-0.022em] text-ink 2xl:text-[54px]"
+      <p
+        className="rise mt-7 text-[15px] font-semibold tracking-[-0.01em] text-azzurro"
         style={{ ['--i' as string]: 1 }}
       >
-        Cosa vuoi sapere della normativa sammarinese?
+        {saluto(nomeUtente)}
+      </p>
+      <h1 className="mt-3 max-w-[20ch] text-balance text-[44px] font-semibold leading-[1.04] tracking-[-0.045em] text-ink 2xl:text-[50px]">
+        <TitoloAFuoco testo="Cosa vuoi sapere della normativa sammarinese?" ritardo={140} />
       </h1>
       <p
-        className="rise mt-4 max-w-[54ch] text-[15.5px] leading-relaxed text-ink-2"
-        style={{ ['--i' as string]: 2 }}
+        className="rise mt-5 max-w-[54ch] text-[15.5px] leading-relaxed text-ink-2"
+        style={{ ['--i' as string]: 4 }}
       >
         Ogni risposta arriva dai testi ufficiali del Consiglio Grande e Generale,
         con articolo e comma allegati. Se l'archivio non ce l'ha, te lo dice.
@@ -139,7 +145,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({ onSelectPrompt, nomeUten
 
       <ul className="mt-11" aria-label="Domande d'esempio">
         {SUGGERIMENTI.map((s, i) => (
-          <li key={s.titolo} className="rise border-t border-line" style={{ ['--i' as string]: 3 + i }}>
+          <li key={s.titolo} className="rise border-t border-line" style={{ ['--i' as string]: 6 + i }}>
             <button
               onClick={(e) =>
                 inVolo(e.currentTarget.querySelector<HTMLElement>('.voce-testo'), () => onSelectPrompt(s.prompt))

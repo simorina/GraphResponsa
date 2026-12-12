@@ -266,23 +266,16 @@ const Contenuto: React.FC<{
     <>
       <div data-pezzo className={`flex shrink-0 items-start justify-between gap-4 border-b border-line ${margine} ${finestra ? 'pb-4 pt-6' : 'py-4'}`}>
         <div className="min-w-0">
-          <div className="mb-1 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-3">Testo ufficiale</div>
-          <div id={titoloId} className="font-mono text-[14px] font-medium text-ink">
-            {source.norma}
+          {/* Come la finestra della presentazione: sopra, piccolo, l'atto;
+              sotto, pieno, il punto citato. Fino al 12/12/2026 sopra c'era
+              "TESTO UFFICIALE" in maiuscoletto, e tutto stava in monospazio. */}
+          <div className="mb-0.5 truncate font-mono text-[11.5px] text-ink-3">{source.norma}</div>
+          <div id={titoloId} className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
             {/* Citato l'atto intero, articolo e comma sono "-": si mostrava
                 "art. - · comma -", che non dice niente e sembra un guasto. */}
-            {String(source.articolo) !== '-' && (
-              <>
-                <span className="text-ink-3"> · art. </span>
-                {source.articolo}
-              </>
-            )}
-            {String(source.comma) !== '-' && (
-              <>
-                <span className="text-ink-3"> · comma </span>
-                {source.comma}
-              </>
-            )}
+            {String(source.articolo) === '-'
+              ? 'Atto intero'
+              : <>Art. {source.articolo}{String(source.comma) !== '-' && <>, comma {source.comma}</>}</>}
           </div>
         </div>
         <button
@@ -421,7 +414,7 @@ const Contenuto: React.FC<{
           {source.haDocumento && (
             <button
               onClick={() => window.open(urlDocumento(source), '_blank', 'noopener,noreferrer')}
-              className="mb-2 flex items-center gap-1.5 rounded-lg border border-line-2 px-3 py-2 text-[13px] font-semibold text-ink transition-colors duration-200 hover:border-azzurro hover:bg-azzurro-3/40"
+              className="mb-2 flex items-center gap-1.5 rounded-full border border-line-2 px-4 py-2 text-[13px] font-semibold text-ink transition-colors duration-200 hover:border-azzurro hover:bg-azzurro-3/40"
             >
               <FileText className="h-4 w-4" strokeWidth={1.75} />
               Apri PDF completo

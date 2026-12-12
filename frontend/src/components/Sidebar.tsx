@@ -156,15 +156,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
     >
       {/* pl con l'inset: in orizzontale il notch sta a sinistra, cioe'
           esattamente sopra questo pannello. Si chiude piu' in fretta di come
-          si apre: chi chiude ha gia' deciso, e non vuole aspettare. */}
+          si apre: chi chiude ha gia' deciso, e non vuole aspettare.
+
+          `notte`: dal 12/12/2026 la barra e' blu notte, come il pannello del
+          prisma all'accesso (i token sono in index.css). */}
       <div
-        className={`flex h-full w-full flex-col bg-panel pl-[env(safe-area-inset-left)] md:absolute md:inset-y-0 md:left-0 md:w-[272px] md:border-r md:border-line md:pl-0 md:transition-[translate] md:ease-cassetto ${
+        className={`notte relative flex h-full w-full flex-col bg-panel pl-[env(safe-area-inset-left)] md:absolute md:inset-y-0 md:left-0 md:w-[272px] md:border-r md:border-line md:pl-0 md:transition-[translate] md:ease-cassetto ${
           isOpen ? 'md:translate-x-0 md:duration-[460ms]' : 'md:-translate-x-full md:duration-[340ms]'
         }`}
       >
+      {/* La luce del prisma, ferma, in alto: un campo in WebGL qui
+          costerebbe a ogni apertura del cassetto, e la barra e' stretta. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(22rem_16rem_at_100%_-6%,rgba(63,159,210,0.26),transparent_68%),radial-gradient(18rem_14rem_at_0%_104%,rgba(63,159,210,0.1),transparent_70%)]"
+      />
       {/* Il contenuto arriva un attimo dopo il pannello, e se ne va prima. */}
       <div
-        className={`cassetto-contenuto flex h-full flex-col transition-opacity ease-out ${
+        className={`cassetto-contenuto relative flex h-full flex-col transition-opacity ease-out ${
           isOpen ? 'opacity-100 delay-[80ms] duration-300' : 'opacity-0 duration-150'
         }`}
       >
@@ -192,12 +201,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               setBattute((n) => n + 1);
               onNewChat();
             }}
-            className="nuova flex w-full items-center gap-2.5 rounded-xl border border-line-2 bg-canvas px-3 py-2.5 text-[14px] font-semibold text-ink shadow-[0_1px_2px_rgba(12,27,38,0.06)] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-azzurro hover:shadow-[0_3px_10px_-2px_rgba(12,27,38,0.12)] active:translate-y-px active:shadow-none max-md:gap-3 max-md:border-0 max-md:bg-transparent max-md:px-2 max-md:py-2 max-md:text-[15.5px] max-md:shadow-none"
+            /* Sul desktop e' la pillola chiara delle sezioni scure della
+               presentazione: bianca sul blu notte in entrambi i temi, quindi
+               i colori sono scritti qui e non presi dai token, che dentro la
+               barra valgono per lo scuro. */
+            className="nuova lucido flex w-full items-center gap-2.5 overflow-hidden rounded-full bg-white px-4 py-2.5 text-[14px] font-semibold text-notte shadow-[0_10px_28px_-14px_rgba(0,0,0,0.9)] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-px hover:bg-[#eaf4fb] active:translate-y-0 max-md:gap-3 max-md:rounded-xl max-md:bg-transparent max-md:px-2 max-md:py-2 max-md:text-[15.5px] max-md:text-ink max-md:shadow-none max-md:hover:translate-y-0 max-md:hover:bg-transparent"
           >
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-azzurro text-canvas md:hidden">
               <IconaPiu battute={battute} className="h-4 w-4" />
             </span>
-            <IconaPenna battute={battute} className="h-4 w-4 text-azzurro max-md:hidden" />
+            <IconaPenna battute={battute} className="h-4 w-4 text-[#0a6b9f] max-md:hidden" />
             Nuova consultazione
           </button>
         </div>
@@ -247,7 +260,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       >
                         {v.titolo || 'Consultazione'}
                       </span>
-                      <span className="font-mono text-[11px] text-ink-3 max-md:hidden">
+                      <span className="text-[11.5px] tabular-nums text-ink-3 max-md:hidden">
                         {quando(v.aggiornata)}
                       </span>
                     </button>

@@ -32,16 +32,19 @@ function escapeAttributo(s: string): string {
  * Prima si scriveva "[-]" per un atto intero e "[9]" per un articolo: il primo
  * non significava nulla, il secondo si confondeva con "[9.1]".
  *
- *   atto intero   ->  [atto]
- *   articolo      ->  [art. 9]
- *   comma         ->  [9.1]
+ *   atto intero   ->  atto
+ *   articolo      ->  art. 9
+ *   comma         ->  art. 9, c. 1
+ *
+ * Senza parentesi dal 12/12/2026: il riquadro della citazione le fa gia', e
+ * cosi' la citazione si legge come nella presentazione ("art. 204-bis, c. 1").
  */
 function etichettaCitazione(articolo: string, comma: string): string {
   const a = normalizzaComma(articolo);
   const c = normalizzaComma(comma);
-  if (a === '-') return '[atto]';
-  if (c === '-') return `[art. ${articolo}]`;
-  return `[${articolo}.${comma}]`;
+  if (a === '-') return 'atto';
+  if (c === '-') return `art. ${articolo}`;
+  return `art. ${articolo}, c. ${comma}`;
 }
 
 export function inserisciCitazioniInline(testo: string, fonti: Fonte[]): string {
@@ -57,13 +60,16 @@ export function inserisciCitazioniInline(testo: string, fonti: Fonte[]): string 
     const titolo = trovata.titoloNorma
       ? `${norma} - ${trovata.titoloNorma}`
       : norma;
+    // Nel carattere del testo, con le cifre a larghezza fissa: Geist Mono a
+    // 11px sembrava battuto a macchina accanto al corpo della risposta.
     return (
       ` <button type="button" title="${escapeAttributo(titolo)}" ` +
       `class="cita-inline mx-0.5 inline-flex cursor-pointer items-baseline ` +
-      `rounded-md border border-azzurro/25 bg-azzurro-3/35 px-1.5 align-baseline font-mono text-[11.5px] ` +
-      `font-semibold text-azzurro no-underline transition-colors duration-150 hover:border-azzurro ` +
+      `rounded-md border border-azzurro/25 bg-azzurro-3/45 px-1.5 align-baseline font-sans text-[12px] ` +
+      `font-medium tabular-nums tracking-[-0.005em] text-azzurro-scuro no-underline transition-[background-color,border-color,box-shadow] duration-200 hover:border-azzurro/50 ` +
+      `hover:shadow-[0_0_0_3px_rgba(10,107,159,0.14)] ` +
       `hover:bg-azzurro-3/70 max-md:rounded-full max-md:border-transparent max-md:bg-raise ` +
-      `max-md:px-2 max-md:font-sans max-md:text-[12px] max-md:font-medium max-md:text-ink-2" data-norma="${escapeAttributo(norma)}" ` +
+      `max-md:px-2 max-md:text-ink-2" data-norma="${escapeAttributo(norma)}" ` +
       `data-articolo="${escapeAttributo(articolo)}" data-comma="${escapeAttributo(comma)}">` +
       `${escapeAttributo(etichetta)}</button>`
     );

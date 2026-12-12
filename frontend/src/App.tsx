@@ -380,7 +380,7 @@ export function App() {
                 aperte nella giornata, e' la prima cosa che si cerca. Cambia
                 insieme alla pagina, con la chiave della vista. */}
             {messages.length > 0 && (
-              <span key={vista} className="frase-in hidden min-w-0 truncate text-[14px] font-medium text-ink md:block" title={sessionTitle}>
+              <span key={vista} className="frase-in hidden min-w-0 truncate text-[14.5px] font-semibold tracking-[-0.015em] text-ink md:block" title={sessionTitle}>
                 {sessionTitle}
               </span>
             )}

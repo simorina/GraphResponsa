@@ -120,7 +120,7 @@ export const InputBar: React.FC<InputBarProps> = ({
              continuare a vedere dov'e'.
              Al focus l'inchiostro ripassa il bordo (il disegno qui sotto, i
              tempi in index.css, alla voce del riquadro della domanda). */
-          className="riquadro-domanda relative rounded-[26px] border border-campo bg-foglio shadow-[0_12px_32px_-14px_rgba(12,27,38,0.28)] hover:border-ink-3 focus-within:ring-4 focus-within:ring-azzurro-3/70 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-end"
+          className="riquadro-domanda relative rounded-[26px] border border-campo bg-foglio shadow-[0_18px_40px_-20px_rgba(6,31,47,0.42)] hover:border-ink-3 focus-within:ring-4 focus-within:ring-azzurro-3/70 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-end"
         >
           {/* Sopra il bordo, che parte un pixel fuori dal riquadro interno. */}
           {misure && (
