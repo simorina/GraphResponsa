@@ -9,10 +9,13 @@ import { m, useReducedMotion, useScroll, useTransform, type MotionValue } from '
  *
  * Il testo e' tutto nel documento fin dall'inizio, e chi usa un lettore di
  * schermo lo sente intero: cambia solo l'opacita'.
+ *
+ * E' nel carattere editoriale, la voce della pagina: le frasi che dicono
+ * cosa e' Responsa (questa, la voce del nome, la chiusura) parlano con lui.
  */
 
 const FRASE =
-  'Non è un motore di ricerca che restituisce un elenco di atti. Legge gli articoli che servono, segue i rinvii fra le norme, controlla le modifiche e ti dice cosa prevedono, con il riferimento accanto.';
+  'Non ti restituisce un elenco di atti da leggere. Legge gli articoli che servono, segue i rinvii, controlla le modifiche e ti risponde con la fonte accanto. Non cita mai a memoria: apre il testo, ogni volta.';
 
 const Parola: React.FC<{ p: MotionValue<number>; da: number; a: number; children: string }> = ({ p, da, a, children }) => {
   // Sotto 0,2 una parola smette di leggersi come testo e sembra un buco.
@@ -34,7 +37,7 @@ export const Manifesto: React.FC = () => {
       <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-10 md:py-36 lg:px-16 lg:py-44">
         <p
           ref={frase}
-          className="max-w-[23ch] text-[32px] font-semibold leading-[1.12] tracking-[-0.038em] text-ink sm:text-[46px] lg:text-[58px]"
+          className="max-w-[24ch] font-editorial text-[34px] leading-[1.14] tracking-[-0.015em] text-ink sm:text-[50px] lg:text-[64px]"
         >
           {parole.map((parola, i) => (
             <React.Fragment key={`${parola}-${i}`}>

@@ -6,7 +6,10 @@ import {
 import { Etichetta as NomeSezione } from './presentazione/comuni';
 
 /**
- * "Prenota una demo": il modulo per chi non ha ancora un account.
+ * "Richiedi l'accesso": il modulo per chi non ha ancora un account. L'accesso
+ * a Responsa non si apre da se': si richiede, e comincia con una dimostrazione
+ * privata. Il pulsante dice la cosa che si vuole (l'accesso), il testo dice
+ * cosa succede davvero (ti scriviamo per fissare la dimostrazione).
  *
  * La richiesta va al backend (POST /richiesta-demo), che la salva e la manda
  * per email alla casella commerciale: vedi src/servizio/demo.py. Qui ci sono i
@@ -17,9 +20,9 @@ import { Etichetta as NomeSezione } from './presentazione/comuni';
 const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const PUNTI = [
-  { icona: MonitorPlay, testo: 'Una dimostrazione dal vivo, sulle domande del tuo lavoro.' },
+  { icona: MonitorPlay, testo: 'Dal vivo, sulle norme che usi davvero.' },
   { icona: BadgeCheck, testo: 'Vedi come cita le fonti e come segnala le norme cambiate.' },
-  { icona: CalendarCheck, testo: 'Ti scriviamo per fissare giorno e ora: poi decidi con calma.' },
+  { icona: CalendarCheck, testo: 'Ti scriviamo per fissare giorno e ora. Poi decidi con calma.' },
 ];
 
 type Stato = 'modulo' | 'invio' | 'ricevuta';
@@ -98,13 +101,13 @@ export const PrenotaDemo: React.FC = () => {
     <section id="demo" className="scroll-mt-16 border-t border-line">
       <div className="mx-auto grid max-w-[1240px] grid-cols-1 gap-12 px-5 py-20 sm:px-10 md:py-32 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-20 lg:px-16">
         <div data-rivela className="lg:pt-4">
-          <NomeSezione>Prenota una demo</NomeSezione>
-          <h2 className="mt-4 max-w-[16ch] text-[34px] font-semibold leading-[1.06] tracking-[-0.04em] text-ink sm:text-[44px] lg:text-[50px]">
-            Vedilo al lavoro sulle tue domande.
+          <NomeSezione>Richiedi l’accesso</NomeSezione>
+          <h2 className="mt-4 max-w-[14ch] text-[34px] font-semibold leading-[1.06] tracking-[-0.04em] text-ink sm:text-[44px] lg:text-[50px]">
+            Responsa non si scarica. Si richiede.
           </h2>
           <p className="mt-5 max-w-[46ch] text-[16.5px] leading-relaxed text-ink-2">
-            Ti mostriamo Responsa con i casi che incontri ogni giorno: le norme che
-            consulti, le domande che ti fanno. Scegli tu cosa chiedere.
+            L’accesso comincia con una dimostrazione privata, sui casi che incontri
+            ogni giorno. Le domande le porti tu.
           </p>
           <ul className="mt-8 space-y-4">
             {PUNTI.map((p) => {
@@ -132,7 +135,7 @@ export const PrenotaDemo: React.FC = () => {
               <p className="mt-2 max-w-[40ch] text-[15px] leading-relaxed text-ink-2">
                 Grazie{nome.trim() ? `, ${nome.trim().split(' ')[0]}` : ''}. Ti scriviamo a{' '}
                 <span className="font-medium text-ink [overflow-wrap:anywhere]">{email.trim()}</span> per
-                fissare giorno e ora della demo.
+                fissare giorno e ora della dimostrazione.
               </p>
             </div>
           ) : (
@@ -210,7 +213,7 @@ export const PrenotaDemo: React.FC = () => {
                       className={`peer h-5 w-5 cursor-pointer appearance-none rounded-md border bg-canvas transition-colors duration-150 checked:border-azzurro checked:bg-azzurro focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-azzurro-3 ${errori.consenso ? 'border-rosso' : 'border-campo'}`} />
                     <Check aria-hidden className="pointer-events-none absolute inset-0 m-auto h-3.5 w-3.5 text-canvas opacity-0 peer-checked:opacity-100" strokeWidth={3} />
                   </span>
-                  <span>Acconsento a essere ricontattato per la demo. Useremo questi dati solo per questo.</span>
+                  <span>Acconsento a essere ricontattato per la dimostrazione. Useremo questi dati solo per questo.</span>
                 </label>
                 <Errore id="demo-consenso-errore" testo={errori.consenso ?? null} />
               </div>
@@ -223,7 +226,7 @@ export const PrenotaDemo: React.FC = () => {
               )}
 
               <button type="submit" disabled={bloccato}
-                className="lucido group mt-1 flex h-[52px] items-center justify-center gap-2 overflow-hidden rounded-xl bg-azzurro px-4 text-[15px] font-semibold text-canvas shadow-[0_6px_18px_-10px_rgba(10,107,159,0.9)] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-px hover:bg-azzurro-scuro focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-azzurro-3 active:scale-[0.985] disabled:cursor-wait disabled:opacity-80">
+                className="lucido group mt-1 flex h-[52px] items-center justify-center gap-2 overflow-hidden rounded-full bg-azzurro px-4 text-[15px] font-semibold text-canvas shadow-[0_6px_18px_-10px_rgba(10,107,159,0.9)] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-px hover:bg-azzurro-scuro focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-azzurro-3 active:scale-[0.985] disabled:cursor-wait disabled:opacity-80">
                 {bloccato ? (
                   <span className="flex items-center gap-2.5">
                     <span className="battito" style={{ ['--battito' as string]: '#fff' }} />
@@ -231,7 +234,7 @@ export const PrenotaDemo: React.FC = () => {
                   </span>
                 ) : (
                   <>
-                    Prenota la demo
+                    Invia la richiesta
                     <ArrowRight className="h-4 w-4 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-0.5" strokeWidth={1.75} />
                   </>
                 )}

@@ -3,10 +3,7 @@ import {
   LazyMotion, MotionConfig, domAnimation, m, useMotionTemplate, useReducedMotion, useScroll, useTransform,
   type MotionValue,
 } from 'motion/react';
-import {
-  ArrowDown, ArrowRight, ArrowUpRight, BellRing, Briefcase, Building2, CalendarDays, FileText, Gavel,
-  HeartPulse, House, Link2, MessageSquareText, Receipt, ScrollText, ShieldCheck, Store, UserRound,
-} from 'lucide-react';
+import { ArrowRight, ArrowUpRight, FileText, KeyRound, Link2, LockKeyhole } from 'lucide-react';
 import { Sigillo } from './Sigillo';
 import { PrismGradient } from './PrismGradient';
 import { PrenotaDemo } from './PrenotaDemo';
@@ -16,6 +13,8 @@ import { Barra } from './presentazione/Barra';
 import { Manifesto } from './presentazione/Manifesto';
 import { Racconto } from './presentazione/Racconto';
 import { Posa, useInclinazione } from './presentazione/Posa';
+import { Origine } from './presentazione/Origine';
+import { Riservato } from './presentazione/Riservato';
 
 /**
  * La pagina di presentazione: cosa e' Responsa, per chi non ha ancora fatto
@@ -25,6 +24,13 @@ import { Posa, useInclinazione } from './presentazione/Posa';
  *
  * La pagina parla a chi deve decidere se usarlo, non a chi l'ha costruito:
  * niente conteggi di atti e commi, ma cosa si puo' chiedere e cosa si ottiene.
+ *
+ * Il tono e' quello di un prodotto riservato, perche' lo e': non ci si
+ * iscrive, l'accesso lo concede l'amministratore. Quello che altrove sarebbe
+ * un limite ("non e' aperto a tutti") qui e' la promessa, e il pulsante
+ * principale chiede l'accesso invece di "provare". Il desiderio pero' si
+ * regge solo sui fatti del servizio: niente clienti, numeri o garanzie
+ * inventati (vedi Riservato.tsx per i fatti su cui poggia).
  * Gli esempi sono veri - l'art. 204-bis del Codice penale, le leggi citate
  * nelle domande - perche' uno strumento che cita le fonti non puo' inventarne.
  *
@@ -37,11 +43,11 @@ import { Posa, useInclinazione } from './presentazione/Posa';
 
 const PRISMA = ['#061f2f', '#3f9fd2', '#e3f1fa'] as const;
 
-/** Sotto l'apertura: quello che si ottiene, in tre righe. */
+/** Sotto l'apertura: quello che si ottiene, in tre righe senza decori. */
 const VANTAGGI = [
-  { icona: MessageSquareText, titolo: 'Parli come a un collega', testo: 'In italiano, senza gergo né numeri di legge' },
-  { icona: ScrollText, titolo: 'Ogni risposta ha la sua fonte', testo: 'Articolo e comma, e il testo a un clic' },
-  { icona: BellRing, titolo: 'Ti avvisa se una norma è cambiata', testo: 'E ti dice cosa vale oggi' },
+  'Risponde in italiano, senza gergo',
+  'Cita articolo e comma, con il testo a un clic',
+  'Segnala le norme cambiate',
 ];
 
 /**
@@ -50,12 +56,12 @@ const VANTAGGI = [
  * sovvenzionata, pensioni, malattia, Codice penale...).
  */
 const DOMANDE = [
-  { icona: House, materia: 'Casa', domanda: 'Chi ha diritto ai contributi per l’edilizia sovvenzionata?', ampia: true },
-  { icona: Briefcase, materia: 'Lavoro e pensione', domanda: 'Con quanti anni di contributi si va in pensione di vecchiaia?' },
-  { icona: HeartPulse, materia: 'Salute', domanda: 'Quanto viene pagata l’indennità di malattia, e per quanto tempo?' },
-  { icona: Gavel, materia: 'Penale', domanda: 'Cosa rischia chi usa la carta di pagamento di un altro?', ampia: true },
-  { icona: Store, materia: 'Imprese', domanda: 'Cosa serve per aprire un’attività e ottenere la licenza?' },
-  { icona: Receipt, materia: 'Fisco', domanda: 'Come si tassano i redditi prodotti all’estero?' },
+  { materia: 'Casa', domanda: 'Chi ha diritto ai contributi per l’edilizia sovvenzionata?', ampia: true },
+  { materia: 'Lavoro e pensione', domanda: 'Con quanti anni di contributi si va in pensione di vecchiaia?' },
+  { materia: 'Salute', domanda: 'Quanto viene pagata l’indennità di malattia, e per quanto tempo?' },
+  { materia: 'Penale', domanda: 'Cosa rischia chi usa la carta di pagamento di un altro?', ampia: true },
+  { materia: 'Imprese', domanda: 'Cosa serve per aprire un’attività e ottenere la licenza?' },
+  { materia: 'Fisco', domanda: 'Come si tassano i redditi prodotti all’estero?' },
 ];
 
 const LIMITI = [
@@ -67,16 +73,12 @@ const LIMITI = [
     titolo: 'Non è un testo consolidato',
     testo: 'L’archivio conserva gli atti come furono pubblicati. Le modifiche si segnalano quando risultano dagli atti: l’assenza di un segnale non prova che una norma sia in vigore.',
   },
-  {
-    titolo: 'Non è aperto a tutti',
-    testo: 'L’accesso è riservato: le credenziali sono personali e le rilascia l’amministratore.',
-  },
 ];
 
 const PUBBLICO = [
-  { icona: Gavel, titolo: 'Professionisti', testo: 'Avvocati, notai, commercialisti: il riferimento esatto, e il testo per controllarlo.' },
-  { icona: Building2, titolo: 'Uffici pubblici', testo: 'Chi applica le norme ogni giorno e deve sapere quale versione vale.' },
-  { icona: UserRound, titolo: 'Chi ha una domanda precisa', testo: 'Un termine, un requisito, un obbligo: detto in chiaro, con la fonte accanto.' },
+  { titolo: 'Professionisti', testo: 'Avvocati, notai, commercialisti: il riferimento esatto, e il testo per controllarlo.' },
+  { titolo: 'Uffici pubblici', testo: 'Chi applica le norme ogni giorno e deve sapere quale versione vale.' },
+  { titolo: 'Chi ha una domanda precisa', testo: 'Un termine, un requisito, un obbligo: detto in chiaro, con la fonte accanto.' },
 ];
 
 /** Porta in vista una sezione senza sporcare l'indirizzo: il frammento
@@ -145,14 +147,16 @@ function versoDemo() {
   setTimeout(() => document.getElementById('demo-nome')?.focus({ preventScroll: true }), 700);
 }
 
-const Demo: React.FC = () => (
+/** Il pulsante principale: l'accesso si chiede, e la richiesta porta al
+ *  modulo in fondo, che fissa la dimostrazione privata. */
+const Richiedi: React.FC = () => (
   <button
     type="button"
     onClick={versoDemo}
     className="lucido group inline-flex h-[52px] items-center justify-center gap-2 overflow-hidden rounded-full bg-azzurro px-7 text-[15px] font-semibold text-canvas shadow-[0_6px_18px_-10px_rgba(10,107,159,0.9)] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-px hover:bg-azzurro-scuro focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-azzurro-3 active:scale-[0.97]"
   >
-    Prenota una demo
-    <CalendarDays className="h-4 w-4" strokeWidth={1.75} />
+    Richiedi l’accesso
+    <KeyRound className="h-4 w-4" strokeWidth={1.75} />
   </button>
 );
 
@@ -389,7 +393,7 @@ const TRE_COSE = [
   {
     etichetta: 'Vigenza',
     titolo: 'Il testo che vale oggi.',
-    testo: 'L’archivio conserva gli atti come furono pubblicati, e una norma può essere stata riscritta più volte. Responsa collega ogni articolo agli atti successivi che lo toccano: quando rispondi su una norma modificata lo dice e cita la modifica, e un atto abrogato lo segnala prima di tutto.',
+    testo: 'L’archivio conserva gli atti come furono pubblicati, e una norma può essere stata riscritta più volte. Responsa collega ogni articolo agli atti successivi che lo toccano: quando la risposta tocca una norma modificata lo dice e cita la modifica, e un atto abrogato lo segnala prima di tutto.',
     figura: <Cronologia />,
   },
   {
@@ -463,22 +467,21 @@ export const Presentazione: React.FC<{ onAccedi: () => void }> = ({ onAccedi }) 
               </m.header>
 
               <div className="flex flex-1 flex-col justify-center py-12 lg:py-16">
-                <m.div variants={sale(0.1)}>
-                  <Etichetta>Diritto sammarinese e intelligenza artificiale</Etichetta>
-                </m.div>
-                <h1 className="mt-5 max-w-[15ch] text-[42px] font-semibold leading-[1.03] tracking-[-0.045em] text-ink sm:text-[56px] xl:text-[66px]">
-                  <Parole testo="La legge di San Marino, articolo per articolo." ritardo={0.18} passo={0.06} />
+                {/* Niente etichetta sopra: il titolo basta, e gioca col nome
+                    (responsa, le risposte). */}
+                <h1 className="max-w-[13ch] text-[44px] font-semibold leading-[1.02] tracking-[-0.048em] text-ink sm:text-[60px] xl:text-[72px]">
+                  <Parole testo="Il diritto di San Marino risponde." ritardo={0.18} passo={0.07} />
                 </h1>
-                <m.p variants={sale(0.62)} className="mt-6 max-w-[50ch] text-[17px] leading-relaxed text-ink-2">
-                  Responsa consulta leggi, decreti e regolamenti della Repubblica e risponde
-                  alle tue domande citando articolo e comma. Ogni citazione si apre sul testo
-                  dell’atto: quello che leggi, lo puoi controllare.
+                <m.p variants={sale(0.62)} className="mt-7 max-w-[46ch] text-[17px] leading-relaxed text-ink-2">
+                  Chiedi con parole tue. Responsa consulta leggi, decreti e regolamenti
+                  della Repubblica e ti risponde citando articolo e comma: ogni citazione
+                  si apre sul testo dell’atto.
                 </m.p>
-                {/* Chi arriva qui senza account e' un possibile cliente: la demo e'
-                    il pulsante principale. Chi le credenziali le ha trova "Accedi"
-                    accanto, e in alto a destra. */}
+                {/* Chi arriva qui senza account e' un possibile cliente: chiedere
+                    l'accesso e' il pulsante principale. Chi le credenziali le ha
+                    trova "Accedi" accanto, e in alto a destra. */}
                 <m.div variants={sale(0.76)} className="mt-9 flex flex-wrap items-center gap-3">
-                  <Demo />
+                  <Richiedi />
                   <button
                     type="button"
                     onClick={onAccedi}
@@ -487,32 +490,22 @@ export const Presentazione: React.FC<{ onAccedi: () => void }> = ({ onAccedi }) 
                     Accedi
                     <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" strokeWidth={1.75} />
                   </button>
-                  <a
-                    href="#come"
-                    onClick={vaiA('come')}
-                    className="group hidden h-[52px] items-center gap-2 rounded-full px-3 text-[15px] font-medium text-ink-2 transition-colors duration-200 hover:text-ink sm:inline-flex"
-                  >
-                    Come funziona
-                    <ArrowDown className="h-4 w-4 transition-transform duration-300 group-hover:translate-y-0.5" strokeWidth={1.75} />
-                  </a>
                 </m.div>
+                <m.p variants={sale(0.86)} className="mt-5 flex items-center gap-2 text-[13px] font-medium text-ink-3">
+                  <LockKeyhole className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                  Accesso su richiesta, con credenziali personali.
+                </m.p>
               </div>
 
-              <m.ul variants={sale(0.92)} className="grid grid-cols-1 gap-4 border-t border-line pt-6 sm:grid-cols-3 sm:gap-6">
-                {VANTAGGI.map((v) => {
-                  const Icona = v.icona;
-                  return (
-                    <li key={v.titolo} className="flex items-start gap-3 sm:block">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-panel text-azzurro sm:mb-3">
-                        <Icona className="h-4 w-4" strokeWidth={1.75} />
-                      </span>
-                      <span>
-                        <span className="block text-[14px] font-semibold leading-snug text-ink">{v.titolo}</span>
-                        <span className="mt-0.5 block text-[13px] leading-snug text-ink-3">{v.testo}</span>
-                      </span>
-                    </li>
-                  );
-                })}
+              <m.ul variants={sale(0.96)} className="grid grid-cols-1 border-t border-line sm:grid-cols-3">
+                {VANTAGGI.map((v, i) => (
+                  <li
+                    key={v}
+                    className={`py-3 text-[13.5px] font-medium leading-snug text-ink-2 sm:py-5 ${i ? 'border-t border-line sm:border-l sm:border-t-0 sm:pl-5' : ''} ${i < VANTAGGI.length - 1 ? 'sm:pr-5' : ''}`}
+                  >
+                    {v}
+                  </li>
+                ))}
               </m.ul>
             </m.div>
 
@@ -541,7 +534,7 @@ export const Presentazione: React.FC<{ onAccedi: () => void }> = ({ onAccedi }) 
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.8, ease: ESPO, delay: 0.3 }}
                 >
-                  {[['come', 'Come funziona'], ['domande', 'Cosa chiedere'], ['demo', 'Prenota una demo']].map(([id, t]) => (
+                  {[['come', 'Come funziona'], ['domande', 'Cosa chiedere'], ['demo', 'Richiedi l’accesso']].map(([id, t]) => (
                     <a key={id} href={`#${id}`} onClick={vaiA(id)}
                       className="text-[13.5px] font-medium text-white/80 transition-colors duration-200 hover:text-white">
                       {t}
@@ -609,7 +602,7 @@ export const Presentazione: React.FC<{ onAccedi: () => void }> = ({ onAccedi }) 
                 <div>
                   <Etichetta>Cosa puoi chiedere</Etichetta>
                   <h2 className="mt-4 max-w-[17ch] text-[34px] font-semibold leading-[1.06] tracking-[-0.04em] sm:text-[44px] lg:text-[50px]">
-                    Le domande di tutti i giorni, con la risposta giusta.
+                    Le domande di tutti i giorni, con la fonte accanto.
                   </h2>
                 </div>
                 <p className="max-w-[46ch] text-[16.5px] leading-relaxed text-ink-2 lg:justify-self-end">
@@ -623,7 +616,6 @@ export const Presentazione: React.FC<{ onAccedi: () => void }> = ({ onAccedi }) 
                   4+2, 2+4, 3+3; su tablet due colonne; su telefono una. */}
               <ul className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-6">
                 {DOMANDE.map((d, i) => {
-                  const Icona = d.icona;
                   const larga = ['lg:col-span-4', 'lg:col-span-2', 'lg:col-span-2', 'lg:col-span-4', 'lg:col-span-3', 'lg:col-span-3'][i];
                   return (
                     // L'entrata sta sull'elemento della lista, il movimento al
@@ -637,13 +629,8 @@ export const Presentazione: React.FC<{ onAccedi: () => void }> = ({ onAccedi }) 
                       viewport={{ once: true, amount: 0.35 }}
                       transition={{ duration: 0.95, ease: ESPO, delay: (i % 2) * 0.09 }}
                     >
-                      <div className="faro flex h-full flex-col justify-between gap-8 rounded-[24px] border border-line bg-canvas p-6 transition-[translate,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:shadow-[0_28px_56px_-32px_rgba(6,31,47,0.5)] sm:p-7">
-                        <div className="flex items-center gap-3">
-                          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-panel text-azzurro">
-                            <Icona className="h-[18px] w-[18px]" strokeWidth={1.5} />
-                          </span>
-                          <span className="text-[13.5px] font-medium text-ink-3">{d.materia}</span>
-                        </div>
+                      <div className="faro flex h-full flex-col justify-between gap-12 rounded-[24px] border border-line bg-canvas p-6 transition-[translate,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:shadow-[0_28px_56px_-32px_rgba(6,31,47,0.5)] sm:p-8">
+                        <span className="text-[13.5px] font-medium text-ink-3">{d.materia}</span>
                         <p className={`font-editorial leading-[1.3] tracking-[-0.01em] text-ink ${d.ampia ? 'text-[22px] sm:text-[28px]' : 'text-[20px] sm:text-[23px]'}`}>
                           «{d.domanda}»
                         </p>
@@ -656,49 +643,42 @@ export const Presentazione: React.FC<{ onAccedi: () => void }> = ({ onAccedi }) 
               <div className="mt-10 flex flex-col items-start gap-4 border-t border-line pt-8 sm:flex-row sm:items-center sm:justify-between" data-rivela>
                 <p className="max-w-[52ch] text-[15.5px] leading-relaxed text-ink-2">
                   Sono solo esempi: chiedi quello che ti serve, con parole tue.
-                  Vuoi vederlo sulle domande del tuo lavoro? Te lo mostriamo.
+                  Nella dimostrazione privata, le domande le scegli tu.
                 </p>
-                <Demo />
+                <Richiedi />
               </div>
             </div>
           </section>
+
+          <Origine />
+
+          <Riservato />
 
           {/* ═══ Per chi, e i limiti ═══ */}
           <section id="limiti" className="scroll-mt-16 border-t border-line bg-panel/60">
             <div className="mx-auto grid max-w-[1240px] grid-cols-1 gap-16 px-5 py-20 sm:px-10 md:py-32 lg:grid-cols-2 lg:gap-24 lg:px-16">
               <div data-rivela>
-                <Etichetta>Per chi</Etichetta>
-                <h2 className="mt-4 text-[32px] font-semibold leading-[1.06] tracking-[-0.04em] sm:text-[40px]">
+                <h2 className="text-[32px] font-semibold leading-[1.06] tracking-[-0.04em] sm:text-[40px]">
                   Per chi lavora con le norme.
                 </h2>
                 <ul className="mt-8 divide-y divide-line border-y border-line">
-                  {PUBBLICO.map((p) => {
-                    const Icona = p.icona;
-                    return (
-                      <li key={p.titolo} className="flex gap-4 py-5">
-                        <Icona className="mt-0.5 h-5 w-5 shrink-0 text-azzurro" strokeWidth={1.5} />
-                        <div>
-                          <div className="text-[16px] font-semibold text-ink">{p.titolo}</div>
-                          <p className="mt-1 text-[15px] leading-relaxed text-ink-2">{p.testo}</p>
-                        </div>
-                      </li>
-                    );
-                  })}
+                  {PUBBLICO.map((p) => (
+                    <li key={p.titolo} className="py-5">
+                      <div className="text-[16px] font-semibold text-ink">{p.titolo}</div>
+                      <p className="mt-1 text-[15px] leading-relaxed text-ink-2">{p.testo}</p>
+                    </li>
+                  ))}
                 </ul>
               </div>
               <div data-rivela style={{ ['--i' as string]: 1 }}>
-                <Etichetta>Limiti</Etichetta>
-                <h2 className="mt-4 text-[32px] font-semibold leading-[1.06] tracking-[-0.04em] sm:text-[40px]">
+                <h2 className="text-[32px] font-semibold leading-[1.06] tracking-[-0.04em] sm:text-[40px]">
                   Quello che Responsa non è.
                 </h2>
                 <ul className="mt-8 divide-y divide-line border-y border-line">
                   {LIMITI.map((l) => (
-                    <li key={l.titolo} className="flex gap-4 py-5">
-                      <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-ink-3" strokeWidth={1.5} />
-                      <div>
-                        <div className="text-[16px] font-semibold text-ink">{l.titolo}</div>
-                        <p className="mt-1 text-[15px] leading-relaxed text-ink-2">{l.testo}</p>
-                      </div>
+                    <li key={l.titolo} className="py-5">
+                      <div className="text-[16px] font-semibold text-ink">{l.titolo}</div>
+                      <p className="mt-1 text-[15px] leading-relaxed text-ink-2">{l.testo}</p>
                     </li>
                   ))}
                 </ul>
@@ -729,7 +709,7 @@ export const Presentazione: React.FC<{ onAccedi: () => void }> = ({ onAccedi }) 
                 </p>
                 <button type="button" onClick={versoDemo}
                   className="mt-3 text-[13px] font-medium text-white underline-offset-4 hover:underline">
-                  Non le hai ancora? Prenota una demo
+                  Non le hai ancora? Richiedi l’accesso
                 </button>
               </div>
             </div>

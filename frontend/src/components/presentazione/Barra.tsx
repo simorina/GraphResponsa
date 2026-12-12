@@ -7,7 +7,8 @@ import { CASSETTO } from './comuni';
  * La barra che resta in alto quando l'apertura esce dallo schermo: il nome,
  * le sezioni, e i due pulsanti che servono a ogni altezza della pagina.
  * Vetro smerigliato sopra il contenuto, chiaro sulle sezioni chiare e scuro
- * sul racconto, che e' blu notte: una barra chiara li' sembrerebbe un buco.
+ * sul racconto e sulla sezione riservata, che sono blu notte: una barra
+ * chiara li' sembrerebbe un buco.
  *
  * Niente ascolto dello scorrimento: due IntersectionObserver, uno per sapere
  * se l'apertura e' ancora in vista, uno per sapere quale sezione passa a
@@ -20,7 +21,7 @@ const SEZIONI = [
   ['limiti', 'Per chi'],
 ] as const;
 
-const SCURE = new Set(['come']);
+const SCURE = new Set(['come', 'riservato']);
 
 export const Barra: React.FC<{
   apertura: React.RefObject<HTMLElement | null>;
@@ -45,7 +46,7 @@ export const Barra: React.FC<{
 
   useEffect(() => {
     if (!('IntersectionObserver' in window)) return;
-    const ids = [...SEZIONI.map(([id]) => id), 'demo'];
+    const ids = [...SEZIONI.map(([id]) => id), 'riservato', 'demo'];
     const voci = ids.map((id) => document.getElementById(id)).filter(Boolean) as HTMLElement[];
     // Una riga sottile a meta' schermo: la sezione che la attraversa e'
     // quella che si sta leggendo. Fra due sezioni del menu - il manifesto, le
@@ -130,7 +131,7 @@ export const Barra: React.FC<{
                     : 'bg-azzurro text-canvas hover:bg-azzurro-scuro focus-visible:ring-azzurro-3'
                 }`}
               >
-                Prenota una demo
+                Richiedi l’accesso
               </button>
             </div>
           </div>

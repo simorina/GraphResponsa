@@ -665,6 +665,14 @@ body {
   animation-delay: calc(var(--i, 0) * 180ms);
 }
 
+/* L'iscrizione attorno al sigillo grande della presentazione: un giro ogni
+   due minuti, abbastanza piano da accorgersene solo guardandola. */
+@keyframes gira { to { rotate: 360deg; } }
+.gira-piano {
+  transform-origin: 50% 50%;
+  animation: gira 120s linear infinite;
+}
+
 /* Il bordo si illumina dove passa il puntatore. Le coordinate arrivano da
    due variabili CSS aggiornate fuori dal ciclo di render di React. */
 .faro {
@@ -767,6 +775,7 @@ body {
   .messaggio-in.risposta { animation-delay: 0s; }
   .testo-vivo { animation: none; -webkit-text-fill-color: currentColor; background: none; }
   .traccia { stroke-dasharray: none; }
+  .gira-piano { animation: none; }
 }
 
 /* ── Testo della risposta ─────────────────────────────────────
