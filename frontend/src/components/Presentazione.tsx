@@ -14,7 +14,7 @@ import { Manifesto } from './presentazione/Manifesto';
 import { Racconto } from './presentazione/Racconto';
 import { Posa, useInclinazione } from './presentazione/Posa';
 import { Origine } from './presentazione/Origine';
-import { Riservato } from './presentazione/Riservato';
+import { Archivio } from './presentazione/Archivio';
 
 /**
  * La pagina di presentazione: cosa e' Responsa, per chi non ha ancora fatto
@@ -25,12 +25,12 @@ import { Riservato } from './presentazione/Riservato';
  * La pagina parla a chi deve decidere se usarlo, non a chi l'ha costruito:
  * niente conteggi di atti e commi, ma cosa si puo' chiedere e cosa si ottiene.
  *
- * Il tono e' quello di un prodotto riservato, perche' lo e': non ci si
- * iscrive, l'accesso lo concede l'amministratore. Quello che altrove sarebbe
- * un limite ("non e' aperto a tutti") qui e' la promessa, e il pulsante
- * principale chiede l'accesso invece di "provare". Il desiderio pero' si
- * regge solo sui fatti del servizio: niente clienti, numeri o garanzie
- * inventati (vedi Riservato.tsx per i fatti su cui poggia).
+ * L'accesso si chiede, perche' cosi' funziona: non ci si iscrive, le
+ * credenziali le rilascia l'amministratore, e il pulsante principale chiede
+ * l'accesso invece di "provare". Ma il desiderio la pagina lo cerca in
+ * quello che Responsa fa, non nell'accesso chiuso (Archivio.tsx: quattro
+ * secoli di leggi, una domanda). E si regge solo sui fatti: niente clienti,
+ * numeri o garanzie inventati.
  * Gli esempi sono veri - l'art. 204-bis del Codice penale, le leggi citate
  * nelle domande - perche' uno strumento che cita le fonti non puo' inventarne.
  *
@@ -652,7 +652,7 @@ export const Presentazione: React.FC<{ onAccedi: () => void }> = ({ onAccedi }) 
 
           <Origine />
 
-          <Riservato />
+          <Archivio />
 
           {/* ═══ Per chi, e i limiti ═══ */}
           <section id="limiti" className="scroll-mt-16 border-t border-line bg-panel/60">
